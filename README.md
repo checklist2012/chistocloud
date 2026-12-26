@@ -1,3 +1,6 @@
+<p align="center">
+  <img src="art/icon.png" width="220" alt="chistocloud">
+</p>
 
 <h1 align="center">chistocloud</h1>
 

@@ -1,28 +1,14 @@
-<p align="center">
-  <img src="art/icon.png" width="220" alt="chistocloud">
-</p>
 
 <h1 align="center">chistocloud</h1>
 
-<p align="center">
-  <strong>Just music, no extra visual noise.</strong><br>
-  A native music client for Soundcloak — a SoundCloud front-end at <a href="https://maid.zone">maid.zone</a>.
-</p>
-
-<p align="center"><a href="README.md">Русский</a> · <strong>English</strong></p>
 
 ## Install
-
-<p align="center">
-  <a href="cydia://url/https://cydia.saurik.com/api/share#?source=https://checklist2012.github.io/cydia/"><img src="art/add-to-cydia.png" width="240" alt="Add to Cydia"></a>
-</p>
 
 Add this repository in **Cydia** → **Sources** → **Edit** → **Add**:
 
 ```text
 https://checklist2012.github.io/cydia/
 ```
-
 
 ## About
 

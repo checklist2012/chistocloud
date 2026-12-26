@@ -8,7 +8,7 @@
 
 <p align="center">
   <strong>Только музыка, без лишнего визуального шума.</strong><br>
-  Нативный музыкальный клиент для Soundcloak — альтернативного интерфейса SoundCloud на <a href="https://maid.zone">maid.zone</a>.
+  Нативный iOS5+ клиент soundcloak — альтернативного интерфейса soundcloud на <a href="https://maid.zone">maid.zone</a>.
 </p>
 
 ## Установка

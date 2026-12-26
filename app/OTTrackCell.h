@@ -4,9 +4,10 @@
 #import <UIKit/UIKit.h>
 #import "OTModels.h"
 
-/* a text-only track row: title, performer line and play count */
+/* a text-only track row: title, performer line and duration/play count */
 @interface OTTrackCell : UITableViewCell
 @property (nonatomic, retain) OTTrack *track;
+@property (nonatomic, assign) BOOL hidePlayCount;
 + (CGFloat)height;
 - (void)configureWithTrack:(OTTrack *)track;
 @end

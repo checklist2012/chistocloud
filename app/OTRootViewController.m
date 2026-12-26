@@ -265,6 +265,15 @@
 
     _chistoSegments.tintColor = OTColorText();
     _chistoSegments.selectedSegmentIndex = MIN(previous, 2);
+    if ([_chistoSegments respondsToSelector:NSSelectorFromString(@"setApportionsSegmentWidthsByContent:")])
+        _chistoSegments.apportionsSegmentWidthsByContent = NO;
+    {
+        UIFont *font = OTFont(15.0f, NO);
+        NSDictionary *attributes = [NSDictionary dictionaryWithObject:font
+            forKey:(UIDevice.currentDevice.systemVersion.floatValue >= 7.0f ? NSFontAttributeName : UITextAttributeFont)];
+        [_chistoSegments setTitleTextAttributes:attributes forState:UIControlStateNormal];
+        [_chistoSegments setTitleTextAttributes:attributes forState:UIControlStateSelected];
+    }
 
     [_chistoSegments addTarget:self
                         action:@selector(chistoSegmentChanged:)

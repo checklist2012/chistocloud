@@ -31,19 +31,30 @@ Based on Overtone by [@sqmrakdev](https://github.com/sqmrak).
 
 ## Screenshots
 
-<table>
-  <tr>
-    <td width="50%"><img src="screenshots/01-search.png" width="260" alt="Search"><br><sub>Search: tracks, people and playlists</sub></td>
-    <td width="50%"><img src="screenshots/02-player.png" width="260" alt="Player"><br><sub>Player: progress, seeking, controls and queue</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="screenshots/03-offline-saved.png" width="260" alt="Saved offline"><br><sub>Track saved to the offline library</sub></td>
-    <td width="50%"><img src="screenshots/04-downloads.png" width="260" alt="Downloads"><br><sub>Downloads in the Library</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="screenshots/05-settings.png" width="260" alt="Settings"><br><sub>Settings: language, Soundcloak instance, last download result</sub></td>
-  </tr>
-</table>
+<p align="center">
+  <img src="screenshots/01-search.png" width="220" alt="Search"><br>
+  <sub>Search: tracks, people and playlists</sub>
+</p>
+
+<p align="center">
+  <img src="screenshots/02-player.png" width="220" alt="Player"><br>
+  <sub>Player: progress, seeking, controls and queue</sub>
+</p>
+
+<p align="center">
+  <img src="screenshots/03-offline-saved.png" width="220" alt="Saved offline"><br>
+  <sub>Track saved to the offline library</sub>
+</p>
+
+<p align="center">
+  <img src="screenshots/04-downloads.png" width="220" alt="Downloads"><br>
+  <sub>Downloads in the Library</sub>
+</p>
+
+<p align="center">
+  <img src="screenshots/05-settings.png" width="220" alt="Settings"><br>
+  <sub>Settings: language, Soundcloak instance, last download result</sub>
+</p>
 
 ## Build from source
 

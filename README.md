@@ -31,19 +31,30 @@ https://checklist2012.github.io/cydia/
 
 ## Скриншоты
 
-<table>
-  <tr>
-    <td width="50%"><img src="screenshots/01-search.png" width="260" alt="Поиск"><br><sub>Поиск: треки, люди и плейлисты</sub></td>
-    <td width="50%"><img src="screenshots/02-player.png" width="260" alt="Плеер"><br><sub>Плеер: прогресс, перемотка, управление и очередь</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="screenshots/03-offline-saved.png" width="260" alt="Сохранено офлайн"><br><sub>Трек сохранён в офлайн-библиотеку</sub></td>
-    <td width="50%"><img src="screenshots/04-downloads.png" width="260" alt="Загрузки"><br><sub>Загрузки в библиотеке</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="screenshots/05-settings.png" width="260" alt="Настройки"><br><sub>Настройки: язык, инстанс Soundcloak, результат загрузки</sub></td>
-  </tr>
-</table>
+<p align="center">
+  <img src="screenshots/01-search.png" width="220" alt="Поиск"><br>
+  <sub>Поиск: треки, люди и плейлисты</sub>
+</p>
+
+<p align="center">
+  <img src="screenshots/02-player.png" width="220" alt="Плеер"><br>
+  <sub>Плеер: прогресс, перемотка, управление и очередь</sub>
+</p>
+
+<p align="center">
+  <img src="screenshots/03-offline-saved.png" width="220" alt="Сохранено офлайн"><br>
+  <sub>Трек сохранён в офлайн-библиотеку</sub>
+</p>
+
+<p align="center">
+  <img src="screenshots/04-downloads.png" width="220" alt="Загрузки"><br>
+  <sub>Загрузки в библиотеке</sub>
+</p>
+
+<p align="center">
+  <img src="screenshots/05-settings.png" width="220" alt="Настройки"><br>
+  <sub>Настройки: язык, инстанс Soundcloak, результат загрузки</sub>
+</p>
 
 ## Сборка из исходников
 

@@ -17,6 +17,7 @@
 @end
 
 @implementation OTTrackListViewController {
+    BOOL _offlineOnly;
     NSString *_listTitle;
     OTTrackPageLoader _loader;
     NSMutableArray *_tracks;
@@ -45,6 +46,7 @@
         [OTDownloads loadTracks:^(NSArray *tracks, NSError *error) { done(tracks, nil, error); }];
     };
     OTTrackListViewController *list = [[[self alloc] initWithTitle:OTL(@"Downloads") loader:loader] autorelease];
+    list->_offlineOnly = YES;
     [[NSNotificationCenter defaultCenter] addObserver:list selector:@selector(refreshTapped:)
         name:OTDownloadsDidChangeNotification object:nil];
     return list;
@@ -441,6 +443,7 @@
     OTTrackCell *cell = (OTTrackCell *)[tableView dequeueReusableCellWithIdentifier:identifier];
     if (!cell) cell = [[[OTTrackCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:identifier] autorelease];
     OTTrack *track = [[self visibleTracks] objectAtIndex:(NSUInteger)indexPath.row];
+    cell.hidePlayCount = _offlineOnly;
     [cell configureWithTrack:track];
     return cell;
 }

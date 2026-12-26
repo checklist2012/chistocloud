@@ -22,6 +22,7 @@
 }
 
 @synthesize track = _track;
+@synthesize hidePlayCount = _hidePlayCount;
 
 - (id)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)reuseIdentifier {
     self = [super initWithStyle:style reuseIdentifier:reuseIdentifier];
@@ -131,8 +132,13 @@
     OTPlayer *player = [OTPlayer sharedPlayer];
     _playing = _track && player.playing && [player isCurrentTrack:_track];
     _statsLabel.textColor = _playing ? OTColorAccent() : OTColorTextSecondary();
-    _statsLabel.text = !_track ? @"" : _playing ? OTL(@"Now Playing") :
-        [NSString stringWithFormat:@"%@ · %@", OTFormatCount(_track.playbackCount), OTFormatDuration(_track.duration)];
+    if (_hidePlayCount) {
+        _statsLabel.text = !_track ? @"" : _playing ? OTL(@"Now Playing") :
+            OTFormatDuration(_track.duration);
+    } else {
+        _statsLabel.text = !_track ? @"" : _playing ? OTL(@"Now Playing") :
+            [NSString stringWithFormat:@"%@ · %@", OTFormatCount(_track.playbackCount), OTFormatDuration(_track.duration)];
+    }
     _playIcon.hidden = !_track || _playing;
     _bars.hidden = !_playing;
     if (!_playing || !self.window) {

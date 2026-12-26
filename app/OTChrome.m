@@ -47,6 +47,11 @@ void OTChromeStyleButton(UIButton *button, UIColor *base, CGFloat radius) {
     [button setTitleColor:ink forState:UIControlStateHighlighted];
     [button setTitleShadowColor:nil forState:UIControlStateNormal];
     button.titleLabel.shadowOffset = CGSizeZero;
+    button.titleLabel.textAlignment = OTTextAlignmentCenter;
+    button.contentVerticalAlignment = UIControlContentVerticalAlignmentCenter;
+    button.contentHorizontalAlignment = UIControlContentHorizontalAlignmentCenter;
+    button.contentEdgeInsets = UIEdgeInsetsZero;
+    button.titleEdgeInsets = UIEdgeInsetsZero;
 }
 
 void OTChromeStyleRoundButton(UIButton *button) {

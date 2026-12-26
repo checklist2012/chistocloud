@@ -92,7 +92,7 @@ EXP
     ssh_opts=(-o PreferredAuthentications=password -o PubkeyAuthentication=no
               -o HostKeyAlgorithms=+ssh-rsa
               -o PubkeyAcceptedKeyTypes=+ssh-rsa
-              -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null)
+              -o StrictHostKeyChecking=accept-new)
     ot_remote scp -O "${ssh_opts[@]}" -P "$OVERTONE_SSH_PORT" "$deb" "$OVERTONE_DEVICE:$remote_deb"
     ot_remote ssh "${ssh_opts[@]}" -p "$OVERTONE_SSH_PORT" "$OVERTONE_DEVICE"         "dpkg -i '$remote_deb'; rc=\$?; rm -f '$remote_deb'; exit \$rc"
     echo "Device install completed"

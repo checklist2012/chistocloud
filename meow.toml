@@ -21,7 +21,7 @@ SSL = "${SSL_V7}"
 [slice.arm64]
 cc = "${TC}/clang"
 ar = "${TC}/llvm-ar"
-flags = ["-target", "arm64-apple-ios9.0", "-B", "${TC}", "-isysroot", "${SDK}"]
+flags = ["-target", "arm64-apple-ios7.0", "-B", "${TC}", "-isysroot", "${SDK}"]
 [slice.arm64.vars]
 SDK = "${SDK_V64}"
 SSL = "${SSL_V64}"
@@ -96,7 +96,7 @@ stamp = "build/stamps/entitlements-ipa-armv7"
 needs = ["signed-ipa-armv7"]
 
 [ipa.ipa-armv7]
-output = "build/ios/chistocloud-v1.16.1-armv7.ipa"
+output = "build/ios/chistocloud-v1.16.2-armv7.ipa"
 prefix = "Payload/chistocloud.app"
 needs = ["stage", "check-ipa-armv7", "entitlements-ipa-armv7"]
 [[ipa.ipa-armv7.file]]
@@ -137,7 +137,7 @@ stamp = "build/stamps/entitlements-deb-armv7"
 needs = ["signed-deb-armv7"]
 
 [deb.deb-armv7]
-output = "build/ios/chistocloud-v1.16.1-armv7.deb"
+output = "build/ios/chistocloud-v1.16.2-armv7.deb"
 control = "packaging/DEBIAN/control-armv7"
 scripts = { postinst = "packaging/DEBIAN/postinst", postrm = "packaging/DEBIAN/postrm" }
 prefix = "var/jb"
@@ -189,7 +189,7 @@ outputs = ["build/signed/arm64/chistocloud-ipa"]
 [verify.check-ipa-arm64]
 file = "build/signed/arm64/chistocloud-ipa"
 slices = ["arm64"]
-min_ios = "9.0"
+min_ios = "7.0"
 signed = true
 allow_dylibs = ["/usr/lib/", "/System/Library/Frameworks/"]
 needs = ["signed-ipa-arm64"]
@@ -201,7 +201,7 @@ stamp = "build/stamps/entitlements-ipa-arm64"
 needs = ["signed-ipa-arm64"]
 
 [ipa.ipa-arm64]
-output = "build/ios/chistocloud-v1.16.1-arm64.ipa"
+output = "build/ios/chistocloud-v1.16.2-arm64.ipa"
 prefix = "Payload/chistocloud.app"
 needs = ["stage", "check-ipa-arm64", "entitlements-ipa-arm64"]
 [[ipa.ipa-arm64.file]]
@@ -230,7 +230,7 @@ outputs = ["build/signed/arm64/chistocloud-deb"]
 [verify.check-deb-arm64]
 file = "build/signed/arm64/chistocloud-deb"
 slices = ["arm64"]
-min_ios = "9.0"
+min_ios = "7.0"
 signed = true
 allow_dylibs = ["/usr/lib/", "/System/Library/Frameworks/"]
 needs = ["signed-deb-arm64"]
@@ -242,7 +242,7 @@ stamp = "build/stamps/entitlements-deb-arm64"
 needs = ["signed-deb-arm64"]
 
 [deb.deb-arm64]
-output = "build/ios/chistocloud-v1.16.1-arm64.deb"
+output = "build/ios/chistocloud-v1.16.2-arm64.deb"
 control = "packaging/DEBIAN/control-arm64"
 scripts = { postinst = "packaging/DEBIAN/postinst", postrm = "packaging/DEBIAN/postrm" }
 prefix = "var/jb"

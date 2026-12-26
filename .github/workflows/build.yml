@@ -11,16 +11,19 @@ on:
         required: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   packages:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Install meow and iOS toolchain/SDKs
         run: |
-          curl -fsSL https://raw.githubusercontent.com/sqmrak/meow/main/install.sh -o /tmp/meow-install.sh
+          curl -fsSL https://raw.githubusercontent.com/sqmrak/meow/f57e5c8ddfb24c4bbbb3993caf55bbc2fe147489/install.sh -o /tmp/meow-install.sh
+          echo 'c879485c53af2db6f8f6293c01d9da1329e2362280279e2dd6caf23f6acedd61  /tmp/meow-install.sh' | shasum -a 256 -c -
           bash /tmp/meow-install.sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           export PATH="$HOME/.local/bin:$PATH"
@@ -29,11 +32,14 @@ jobs:
           meow sdk 16.5
           meow doctor
       - name: Prepare static OpenSSL for both slices
+        env:
+          SSL_V7_URL: ${{ inputs.ssl_v7_url }}
+          SSL_V64_URL: ${{ inputs.ssl_v64_url }}
         if: inputs.ssl_v7_url != '' && inputs.ssl_v64_url != ''
         run: |
           mkdir -p "$RUNNER_TEMP/ssl-v7" "$RUNNER_TEMP/ssl-v64"
-          curl -fsSL "${{ inputs.ssl_v7_url }}" -o "$RUNNER_TEMP/v7.tar.gz"
-          curl -fsSL "${{ inputs.ssl_v64_url }}" -o "$RUNNER_TEMP/v64.tar.gz"
+          curl --proto "=https" -fsSL "$SSL_V7_URL" -o "$RUNNER_TEMP/v7.tar.gz"
+          curl --proto "=https" -fsSL "$SSL_V64_URL" -o "$RUNNER_TEMP/v64.tar.gz"
           tar -xzf "$RUNNER_TEMP/v7.tar.gz" -C "$RUNNER_TEMP/ssl-v7"
           tar -xzf "$RUNNER_TEMP/v64.tar.gz" -C "$RUNNER_TEMP/ssl-v64"
           echo "OVERTONE_OPENSSL_V7=$RUNNER_TEMP/ssl-v7" >> "$GITHUB_ENV"

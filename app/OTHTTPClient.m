@@ -52,6 +52,7 @@ typedef struct {
     NSMutableArray *_queue;
     int32_t _generation;
     ot_http_workers _workers;
+    ot_http_reuse *_httpReuse;
 }
 - (BOOL)isGenerationCurrent:(int32_t)generation;
 - (void)failWithCode:(OTHTTPErrorCode)code
@@ -159,6 +160,7 @@ static NSError *OTHTTPMakeError(OTHTTPErrorCode code, NSString *message) {
     self = [super init];
     if (self != nil) {
         _workers.limit = 1;
+        _httpReuse = ot_http_reuse_create();
         _condition = [[NSCondition alloc] init];
         _queue = [[NSMutableArray alloc] initWithCapacity:OTHTTPMaxPendingRequests];
         if (_condition == nil || _queue == nil) {
@@ -170,6 +172,7 @@ static NSError *OTHTTPMakeError(OTHTTPErrorCode code, NSString *message) {
 }
 
 - (void)dealloc {
+    ot_http_reuse_free(_httpReuse);
     [_condition release];
     [_queue release];
     [super dealloc];
@@ -311,10 +314,13 @@ static NSError *OTHTTPMakeError(OTHTTPErrorCode code, NSString *message) {
 
         [_condition lock];
         while ([_queue count] == 0) {
-            NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:OTHTTPWorkerIdleSeconds];
+            NSTimeInterval idle = ot_http_reuse_has_idle(_httpReuse) ?
+                12.0 : OTHTTPWorkerIdleSeconds;
+            NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:idle];
 
             if (![_condition waitUntilDate:deadline]) {
                 if ([_queue count] == 0) {
+                    ot_http_reuse_close_idle(_httpReuse);
                     _workers.live--;
                     exit = YES;
                 }
@@ -496,6 +502,9 @@ static NSError *OTHTTPMakeError(OTHTTPErrorCode code, NSString *message) {
     cancelContext.client = self;
     cancelContext.generation = generation;
     transport.cancel_context = &cancelContext;
+    if ([method isEqualToString:@"GET"] && [URL.path hasPrefix:@"/_/api/v2/"]) {
+        transport.reuse = _httpReuse;
+    }
     if (transport.method == NULL || transport.url == NULL ||
     transport.ca_file == NULL ||
         transport.user_agent == NULL) {
@@ -549,8 +558,19 @@ static NSError *OTHTTPMakeError(OTHTTPErrorCode code, NSString *message) {
         if (sink) clearerr(sink);
         ot_http_response_free(&response);
         ot_http_response_init(&response);
-        [NSThread sleepForTimeInterval:delay / 1000.0];
-        if (![self isGenerationCurrent:generation]) break;
+        /* Cancellation wakes this worker rather than occupying its lane
+           for the remainder of an obsolete retry delay. */
+        NSDate *retryDeadline = [NSDate dateWithTimeIntervalSinceNow:delay / 1000.0];
+        [_condition lock];
+        while (_generation == generation && [retryDeadline timeIntervalSinceNow] > 0) {
+            if (![_condition waitUntilDate:retryDeadline]) break;
+        }
+        BOOL retryCurrent = _generation == generation;
+        [_condition unlock];
+        if (!retryCurrent) {
+            status = OT_HTTP_ERR_CANCELLED;
+            break;
+        }
     }
     NSData *mappedAudio = nil;
     if (sink) {

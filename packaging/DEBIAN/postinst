@@ -9,8 +9,6 @@ if [ -e /var/jb/.procursus_strapped ] || [ -x /var/jb/basebin/launchctl ] || [ -
 else
   JBROOT=
 fi
-# remove the legacy Overtone bundle when upgrading from 1.1.x
-rm -rf "${JBROOT}/Applications/Overtone.app" /Applications/Overtone.app 2>/dev/null || true
 UICACHE=${JBROOT}/usr/bin/uicache
 [ -x "$UICACHE" ] || UICACHE=/usr/bin/uicache
 KILLALL=${JBROOT}/usr/bin/killall
@@ -42,7 +40,6 @@ fi
 
 # the old binary keeps running from memory after an upgrade
 "$KILLALL" -9 chistocloud >/dev/null 2>&1 || true
-"$KILLALL" -9 Overtone >/dev/null 2>&1 || true
 
 [ -x "$UICACHE" ] || exit 0
 

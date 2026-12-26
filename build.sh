@@ -53,9 +53,10 @@ OVERTONE_SSH_PORT="${OVERTONE_SSH_PORT:-2222}"
 OVERTONE_SSH_PASS="${OVERTONE_SSH_PASS:-}"
 
 if [ "$OVERTONE_AUTO_INSTALL" = 1 ] || [ "$OVERTONE_AUTO_INSTALL" = yes ]; then
-    deb=$(find build/ios -type f -name '*.deb' | sort | tail -n 1)
-    if [ -z "$deb" ]; then
-        echo "ERROR: no .deb found in build/ios" >&2
+    version=$(sed -n 's/^Version: //p' packaging/DEBIAN/control)
+    deb="build/ios/chistocloud-v${version}.deb"
+    if [ -z "$version" ] || [ ! -f "$deb" ]; then
+        echo "ERROR: expected package not found: $deb" >&2
         exit 1
     fi
     if [ -z "$OVERTONE_SSH_PASS" ]; then

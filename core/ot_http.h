@@ -75,6 +75,13 @@ typedef struct {
     int secure;
 } ot_http_url;
 
+/* Optional single-owner cache; callers must serialize access. */
+typedef struct ot_http_reuse ot_http_reuse;
+ot_http_reuse *ot_http_reuse_create(void);
+void ot_http_reuse_close_idle(ot_http_reuse *reuse);
+void ot_http_reuse_free(ot_http_reuse *reuse);
+int ot_http_reuse_has_idle(const ot_http_reuse *reuse);
+
 typedef struct {
     const char *method;
     const char *url;
@@ -102,6 +109,7 @@ typedef struct {
     void *redirect_context;
     int (*is_cancelled)(void *context);
     void *cancel_context;
+    ot_http_reuse *reuse; /* opt-in, HTTPS GET without a streaming sink */
 } ot_http_request;
 
 typedef struct {

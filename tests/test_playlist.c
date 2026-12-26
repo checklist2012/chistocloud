@@ -18,6 +18,15 @@ int main(void) {
         ++batches;
     }
     assert(offset == 500 && batches == 10);
+    assert(ot_playlist_progressive_batch_size(0, 0) == 0);
+    assert(ot_playlist_progressive_batch_size(500, 0) == 20);
+    assert(ot_playlist_progressive_batch_size(500, 20) == 50);
+    assert(ot_playlist_progressive_batch_size(23, 20) == 3);
+    size_t wave = 3;
+    assert(!ot_playlist_wave_finish(&wave)); /* first callback failed */
+    assert(!ot_playlist_wave_finish(&wave)); /* another completed */
+    assert(ot_playlist_wave_finish(&wave));  /* final callback completes the wave */
+    assert(!ot_playlist_wave_finish(&wave)); /* never completes twice */
     assert(ot_playlist_expected_total(4, 17) == 17);
     assert(ot_playlist_expected_total(17, 4) == 17);
     assert(ot_playlist_expected_total(4, -1) == 4);

@@ -69,6 +69,7 @@ static CGFloat OTPlaylistLoadingRowHeight(void) { return OTIsPad() ? 56.0f : 48.
     UIButton *_shuffleButton;
     UIBarButtonItem *_downloadButton;
     NSMutableArray *_tracks;
+    OTAPIClient *_playlistClient;
     NSUInteger _queueGeneration;
     NSError *_playlistError;
     NSUInteger _playlistGeneration;
@@ -83,6 +84,7 @@ static CGFloat OTPlaylistLoadingRowHeight(void) { return OTIsPad() ? 56.0f : 48.
     if (!self) return nil;
     _playlist = [playlist retain];
     _tracks = [[NSMutableArray alloc] init];
+    _playlistClient = [[OTAPIClient alloc] initForPlaylist];
     return self;
 }
 
@@ -101,6 +103,7 @@ static CGFloat OTPlaylistLoadingRowHeight(void) { return OTIsPad() ? 56.0f : 48.
     [_shuffleButton release];
     [_downloadButton release];
     [_tracks release];
+    [_playlistClient release];
     [_playlistError release];
     [super dealloc];
 }
@@ -179,6 +182,7 @@ static CGFloat OTPlaylistLoadingRowHeight(void) { return OTIsPad() ? 56.0f : 48.
 - (void)loadPlaylistData {
     _queueGeneration = 0;
     _playlistGeneration++;
+    [_playlistClient cancelPlaylistRequests];
     _loadingPlaylist = NO;
     [_playlistError release];
     _playlistError = nil;
@@ -207,7 +211,10 @@ static CGFloat OTPlaylistLoadingRowHeight(void) { return OTIsPad() ? 56.0f : 48.
     _playlistError = nil;
     NSUInteger generation = _playlistGeneration;
     long long playlistID = _playlist.playlistID;
-    [[OTAPIClient sharedClient] fetchPlaylistWithID:playlistID completion:^(OTPlaylist *playlist, NSError *error) {
+    [(_playlistClient ?: [OTAPIClient sharedClient]) fetchPlaylistWithID:playlistID progress:^(OTPlaylist *playlist) {
+        if (generation != _playlistGeneration || playlist.tracks.count < _tracks.count) return;
+        [self applyFetchedPlaylist:playlist finished:NO];
+    } completion:^(OTPlaylist *playlist, NSError *error) {
         OTDetailPerformOnMain(^{
             if (generation != _playlistGeneration) return;
             _loadingPlaylist = NO;
@@ -219,7 +226,7 @@ static CGFloat OTPlaylistLoadingRowHeight(void) { return OTIsPad() ? 56.0f : 48.
                 [_table reloadData];
                 return;
             }
-            [self applyFetchedPlaylist:playlist];
+            [self applyFetchedPlaylist:playlist finished:YES];
             if (error) {
                 _playlistError = [error retain];
                 [self refreshPlaylistContent];
@@ -231,7 +238,7 @@ static CGFloat OTPlaylistLoadingRowHeight(void) { return OTIsPad() ? 56.0f : 48.
     [_table reloadData];
 }
 
-- (void)applyFetchedPlaylist:(OTPlaylist *)playlist {
+- (void)applyFetchedPlaylist:(OTPlaylist *)playlist finished:(BOOL)finished {
     NSUInteger prefix = _tracks.count;
     if (_queueGeneration && prefix && [playlist.tracks isKindOfClass:[NSArray class]] && playlist.tracks.count > prefix) {
         NSUInteger index = 0;
@@ -244,9 +251,10 @@ static CGFloat OTPlaylistLoadingRowHeight(void) { return OTIsPad() ? 56.0f : 48.
             [[OTPlayer sharedPlayer] appendPage:[playlist.tracks subarrayWithRange:tail] toQueue:_queueGeneration];
         }
     }
+    [playlist retain];
     [_playlist release];
-    _playlist = [playlist retain];
-    _loadingPlaylist = NO;
+    _playlist = playlist;
+    _loadingPlaylist = !finished;
     [_playlistError release];
     _playlistError = nil;
     [_tracks removeAllObjects];
@@ -329,7 +337,7 @@ static CGFloat OTPlaylistLoadingRowHeight(void) { return OTIsPad() ? 56.0f : 48.
         if (error || !_playlist.localPlaylist || _playlist.playlistID != playlistID) return;
         for (OTPlaylist *item in items) {
             if (item.playlistID == playlistID) {
-                [self applyFetchedPlaylist:item];
+                [self applyFetchedPlaylist:item finished:YES];
                 return;
             }
         }

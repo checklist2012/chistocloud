@@ -42,12 +42,14 @@ static const NSTimeInterval OTPlayerTickInterval = 0.25;
     NSTimer *_tickTimer;
     BOOL _remoteCommandsInstalled;
     UIBackgroundTaskIdentifier _transitionTask;
+    NSUInteger _transitionTaskGeneration;
     UIBackgroundTaskIdentifier _prefetchTask;
     BOOL _prefetchTaskActive;
     OTHTTPClient *_prefetchClient;
     NSString *_prefetchURL;
     NSString *_prefetchPath;
     NSUInteger _prefetchGeneration;
+    long long _prefetchTrackID;
 
 
 }
@@ -124,7 +126,6 @@ static const NSTimeInterval OTPlayerTickInterval = 0.25;
 
 - (void)dealloc {
     [self endTransitionTask];
-    [self endPrefetchTask];
     [self clearPrefetch];
     [_prefetchClient release];
     [self stopTickTimer];
@@ -412,8 +413,11 @@ static const NSTimeInterval OTPlayerTickInterval = 0.25;
 
 - (void)beginTransitionTask {
     if (_transitionTask != UIBackgroundTaskInvalid) return;
+    NSUInteger taskGeneration = ++_transitionTaskGeneration;
     _transitionTask = [[UIApplication sharedApplication] beginBackgroundTaskWithExpirationHandler:^{
         dispatch_async(dispatch_get_main_queue(), ^{
+            if (taskGeneration != _transitionTaskGeneration ||
+                _transitionTask == UIBackgroundTaskInvalid) return;
             [self endTransitionTask];
             if (_state == OTPlayerStateLoading) {
                 [self clearPrefetch];
@@ -439,10 +443,11 @@ static const NSTimeInterval OTPlayerTickInterval = 0.25;
 
 - (void)beginPrefetchTask {
     if (_prefetchTaskActive) return;
+    NSUInteger taskGeneration = _prefetchGeneration;
     UIBackgroundTaskIdentifier task = [[UIApplication sharedApplication]
         beginBackgroundTaskWithExpirationHandler:^{
         dispatch_async(dispatch_get_main_queue(), ^{
-            [self endPrefetchTask];
+            if (taskGeneration != _prefetchGeneration || !_prefetchTaskActive) return;
             [self clearPrefetch];
         });
     }];
@@ -456,12 +461,14 @@ static const NSTimeInterval OTPlayerTickInterval = 0.25;
     if (_transitionTask == UIBackgroundTaskInvalid) return;
     UIBackgroundTaskIdentifier task = _transitionTask;
     _transitionTask = UIBackgroundTaskInvalid;
+    _transitionTaskGeneration++;
     [[UIApplication sharedApplication] endBackgroundTask:task];
 }
 
 - (void)clearPrefetch {
     [self endPrefetchTask];
     _prefetchGeneration++;
+    _prefetchTrackID = 0;
     [_prefetchClient cancelAll];
     if (_prefetchPath) [[NSFileManager defaultManager] removeItemAtPath:_prefetchPath error:NULL];
     [_prefetchPath release]; _prefetchPath = nil;
@@ -488,45 +495,74 @@ static const NSTimeInterval OTPlayerTickInterval = 0.25;
             [_engine seekToTime:target];
         }
     };
-    if ([_prefetchURL isEqualToString:stream.URLString]) {
-        if (_prefetchPath) { start(_prefetchPath); return; }
-
+    if (_prefetchPath && [_prefetchURL isEqualToString:stream.URLString]) {
+        start(_prefetchPath);
+    } else {
+        start(nil);
     }
-    start(nil);
 }
 
 - (void)prefetchNext {
+    if (_state != OTPlayerStatePlaying) return;
     ot_queue_t next = _queue;
     ot_queue_id_t token;
-    if (ot_queue_next(&next) != OT_QUEUE_OK || ot_queue_current(&next, &token, NULL) != OT_QUEUE_OK) return;
+    if ([self repeatMode] == OTPlayerRepeatOne ||
+        ot_queue_next(&next) != OT_QUEUE_OK ||
+        ot_queue_current(&next, &token, NULL) != OT_QUEUE_OK) {
+        [self clearPrefetch];
+        return;
+    }
     OTTrack *track = [self trackForToken:token];
-    if (!track || track == _track || [OTDownloads fileForTrackID:track.trackID]) return;
-    [self beginPrefetchTask];
+    if (!track || track == _track || track.trackID <= 0 ||
+        [OTDownloads fileForTrackID:track.trackID]) {
+        [self clearPrefetch];
+        return;
+    }
+    if (_prefetchTrackID == track.trackID) return;
+
+    /* Cancel an old target before starting the new background task. Keeping
+       that task alive through resolution, HTTP and file I/O is essential. */
+    [self clearPrefetch];
+    _prefetchTrackID = track.trackID;
+    NSUInteger generation = _prefetchGeneration;
     NSUInteger resolution = _streamResolutionGeneration;
+    [self beginPrefetchTask];
+
     [[OTAPIClient sharedClient] fetchStreamForTrack:track completion:^(OTStream *stream, NSError *error) {
-        if (resolution != _streamResolutionGeneration || _state != OTPlayerStatePlaying || error || !stream.URLString.length) {
-            [self endPrefetchTask];
+        if (generation != _prefetchGeneration) return;
+        if (resolution != _streamResolutionGeneration ||
+            _state != OTPlayerStatePlaying || error || !stream.URLString.length) {
+            [self clearPrefetch];
             return;
         }
-        if ([_prefetchURL isEqualToString:stream.URLString]) { [self endPrefetchTask]; return; }
-        [self clearPrefetch];
         _prefetchURL = [stream.URLString copy];
-        NSUInteger generation = _prefetchGeneration;
-        NSURLRequest *request = [NSURLRequest requestWithURL:[NSURL URLWithString:_prefetchURL] cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:120];
-        [_prefetchClient performRequest:request maxResponseSize:32u*1024u*1024u completion:^(NSData *data, NSHTTPURLResponse *response, NSError *failure) {
-            if (generation != _prefetchGeneration) { [self endPrefetchTask]; return; }
-            NSString *path = [NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"chistocloud-prefetch-%@.m4a", [[NSProcessInfo processInfo] globallyUniqueString]]];
-            BOOL valid = !failure && response.statusCode == 200 && data.length && ![response.MIMEType hasPrefix:@"text/"] && ![response.MIMEType isEqualToString:@"application/json"];
-            dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-                BOOL written = valid && [data writeToFile:path atomically:YES];
-                dispatch_async(dispatch_get_main_queue(), ^{
-                    if (generation != _prefetchGeneration) { if (written) [[NSFileManager defaultManager] removeItemAtPath:path error:NULL]; return; }
-                    if (written) _prefetchPath = [path copy];
-                    [self endPrefetchTask];
-
+        NSURLRequest *request = [NSURLRequest requestWithURL:[NSURL URLWithString:_prefetchURL]
+            cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:120];
+        [_prefetchClient performRequest:request maxResponseSize:32u*1024u*1024u
+            completion:^(NSData *data, NSHTTPURLResponse *response, NSError *failure) {
+                if (generation != _prefetchGeneration) return;
+                NSString *mime = [response.MIMEType lowercaseString];
+                BOOL valid = !failure && response.statusCode == 200 && data.length &&
+                    ![mime hasPrefix:@"text/"] && ![mime isEqualToString:@"application/json"];
+                if (!valid) { [self clearPrefetch]; return; }
+                NSString *path = [NSTemporaryDirectory() stringByAppendingPathComponent:
+                    [NSString stringWithFormat:@"chistocloud-prefetch-%@.m4a",
+                        [[NSProcessInfo processInfo] globallyUniqueString]]];
+                dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+                    @autoreleasepool {
+                        BOOL written = [data writeToFile:path atomically:YES];
+                        dispatch_async(dispatch_get_main_queue(), ^{
+                            if (generation != _prefetchGeneration) {
+                                if (written) [[NSFileManager defaultManager] removeItemAtPath:path error:NULL];
+                                return;
+                            }
+                            if (!written) { [self clearPrefetch]; return; }
+                            _prefetchPath = [path copy];
+                            [self endPrefetchTask];
+                        });
+                    }
                 });
-            });
-        }];
+            }];
     }];
 }
 
@@ -651,6 +687,7 @@ static const NSTimeInterval OTPlayerTickInterval = 0.25;
         }
     }
     [self syncQueue];
+    if (_state == OTPlayerStatePlaying) [self prefetchNext];
     [self postChange];
 }
 
@@ -670,6 +707,8 @@ static const NSTimeInterval OTPlayerTickInterval = 0.25;
     [_tracksByToken removeObjectForKey:[NSNumber numberWithLongLong:(long long)removedToken]];
     [self syncQueue];
     if (_queue.count == 0) {
+        [self clearPrefetch];
+        [self endTransitionTask];
         _streamResolutionGeneration++;
         _resolvingStream = NO;
         _wantsPlayback = NO;
@@ -695,6 +734,7 @@ static const NSTimeInterval OTPlayerTickInterval = 0.25;
         }
         return;
     }
+    if (_state == OTPlayerStatePlaying) [self prefetchNext];
     [self postChange];
 }
 
@@ -852,6 +892,7 @@ static const NSTimeInterval OTPlayerTickInterval = 0.25;
     if ((_queue.shuffle != 0) == shuffling) return;
     if (ot_queue_set_shuffle(&_queue, want) != OT_QUEUE_OK) return;
     [self syncQueue];
+    if (_state == OTPlayerStatePlaying) [self prefetchNext];
     [self postChange];
 }
 

@@ -19,11 +19,7 @@ static NSString * const OTAPIBaseURLString = @"https://api-v2.soundcloud.com/";
 /* the decompiled current app sends its private writes to this host, not api-v2 */
 static NSString * const OTAPIMobileBaseURLString = @"https://api-mobile.soundcloud.com/";
 static NSString * const OTAPIAPIHost = @"api-v2.soundcloud.com";
-static NSString * const OTAPIMobileAPIHost = @"api-mobile.soundcloud.com";
 /* OTSession persists the same device id under this key */
-static NSString * const OTAPIDeviceIDDefaultsKey = @"com.sqmrak.overtone.device-id";
-static NSString * const OTAPIMobileAppVersion = @"384050";
-static NSString * const OTAPIMobileUserAgent = @"SoundCloud/2026.12.03-release (iOS; chistocloud)";
 
 static NSString * const OTAPIOperationFeed = @"feed";
 static NSString * const OTAPIOperationTrack = @"track";
@@ -272,39 +268,8 @@ static NSURL *OTAPISoundcloakMetadataURL(NSURL *URL) {
     return [NSURL URLWithString:result];
 }
 
-static BOOL OTAPIIsMobileAPIURL(NSURL *URL) {
-    if (!OTAPIHTTPSURL(URL)) return NO;
-    if (![[[URL host] lowercaseString] isEqualToString:OTAPIMobileAPIHost]) return NO;
-    if ([URL user] != nil || [URL password] != nil) return NO;
-    NSNumber *port = [URL port];
-    return port == nil || [port intValue] == 443;
-}
 
-static NSString *OTAPIMobileLocale(void) {
-    /* OTLocalization persists the app language under this key */
-    NSString *language = [[NSUserDefaults standardUserDefaults] stringForKey:@"OTLanguage"];
-    return [language isEqualToString:@"ru"] ? @"ru" : @"en";
-}
 
-static NSString *OTAPIDeviceIdentifier(void) {
-    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-    id existing = [defaults objectForKey:OTAPIDeviceIDDefaultsKey];
-    if ([existing isKindOfClass:[NSString class]] && [(NSString *)existing length] > 0) return existing;
-    CFUUIDRef UUID = CFUUIDCreate(kCFAllocatorDefault);
-    if (UUID == NULL) return nil;
-    CFStringRef value = CFUUIDCreateString(kCFAllocatorDefault, UUID);
-    CFRelease(UUID);
-    if (value == NULL) return nil;
-    NSString *deviceID = [(NSString *)value copy];
-    CFRelease(value);
-    if (deviceID == nil || [deviceID length] == 0) {
-        [deviceID release];
-        return nil;
-    }
-    [defaults setObject:deviceID forKey:OTAPIDeviceIDDefaultsKey];
-    [deviceID autorelease];
-    return deviceID;
-}
 
 static BOOL OTAPIStringField(NSDictionary *dict, NSString *key, BOOL required, NSString **outValue) {
     id value = [dict objectForKey:key];
@@ -942,6 +907,9 @@ static NSArray *OTAPIMixedItemsFromPage(id root, NSString **outNextHref) {
 
 @interface OTAPIClient () {
     NSMutableDictionary *_generations;
+    OTHTTPClient *_searchTransport;
+    NSArray *_playlistTransports;
+    NSUInteger _playlistTransportIndex;
 }
 
 - (NSUInteger)beginOperation:(NSString *)operation;
@@ -963,7 +931,107 @@ static BOOL OTPlaylistTrackHasDetails(OTTrack *track) {
     return track.trackID > 0 && track.title.length && track.user.username.length;
 }
 
+/* Keep one bounded hydration state per playlist load. All mutations and
+   progress callbacks happen on the main queue, after background JSON parsing. */
+static const NSUInteger OTPlaylistParallelism = 3;
+
+@interface OTPlaylistLoad : NSObject {
+@public
+    OTPlaylist *playlist;
+    NSArray *original;
+    NSArray *ids;
+    NSMutableDictionary *byID;
+    NSMutableSet *pending;
+    NSUInteger generation;
+    NSString *instance;
+    int32_t instanceGeneration;
+    BOOL bulkUnsupported;
+    NSUInteger publishedCount;
+    NSTimeInterval lastPublished;
+    BOOL finished;
+    void (^progress)(OTPlaylist *);
+    void (^completion)(OTPlaylist *, NSError *);
+}
+- (NSArray *)orderedTracksFinal:(BOOL)final;
+- (void)publish;
+- (void)finish:(NSError *)error;
+- (void)supersede;
+@end
+
+@implementation OTPlaylistLoad
+
+- (void)dealloc {
+    [playlist release];
+    [original release];
+    [ids release];
+    [byID release];
+    [pending release];
+    [instance release];
+    [progress release];
+    [completion release];
+    [super dealloc];
+}
+
+- (NSArray *)orderedTracksFinal:(BOOL)final {
+    NSMutableArray *ordered = [NSMutableArray arrayWithCapacity:original.count];
+    for (OTTrack *entry in original) {
+        NSNumber *key = [NSNumber numberWithLongLong:entry.trackID];
+        if (!final && [pending containsObject:key]) break;
+        OTTrack *track = [byID objectForKey:key];
+        if (!track && entry.title.length) track = entry;
+        if (!track) continue;
+        if (playlist.album) track.albumID = playlist.playlistID;
+        [ordered addObject:track];
+    }
+    return ordered;
+}
+
+- (void)publish {
+    if (finished || !progress) return;
+    NSArray *ordered = [self orderedTracksFinal:NO];
+    if (ordered.count <= publishedCount) return;
+    NSTimeInterval now = [[NSProcessInfo processInfo] systemUptime];
+    /* Do not reload a long table three rows at a time on a fast connection. */
+    if (publishedCount && ordered.count - publishedCount < 8 &&
+        now - lastPublished < 0.25) return;
+    publishedCount = ordered.count;
+    lastPublished = now;
+    playlist.tracks = ordered;
+    progress(playlist);
+}
+
+- (void)finish:(NSError *)error {
+    if (finished) return;
+    finished = YES;
+    playlist.tracks = [self orderedTracksFinal:YES];
+    completion(playlist, error);
+}
+
+- (void)supersede {
+    if (finished) return;
+    finished = YES;
+    completion(nil, OTAPIErrorWithCode(OTAPIErrorSuperseded, @"a newer request replaced this one"));
+}
+
+@end
+
 @implementation OTAPIClient
+
++ (OTAPIClient *)searchClient {
+    static OTAPIClient *client = nil;
+    @synchronized(self) {
+        if (client == nil) {
+            client = [[OTAPIClient alloc] init];
+            client->_searchTransport =
+                [[OTHTTPClient alloc] init];
+        }
+    }
+    return client;
+}
+
+- (void)cancelSearchRequests {
+    [_searchTransport cancelAll];
+}
 
 + (OTAPIClient *)sharedClient {
     static OTAPIClient *client = nil;
@@ -981,7 +1049,28 @@ static BOOL OTPlaylistTrackHasDetails(OTTrack *track) {
     return self;
 }
 
+- (id)initForPlaylist {
+    self = [self init];
+    if (self) {
+        NSMutableArray *transports = [NSMutableArray arrayWithCapacity:OTPlaylistParallelism];
+        for (NSUInteger i = 0; i < OTPlaylistParallelism; i++) {
+            OTHTTPClient *transport = [[[OTHTTPClient alloc] init] autorelease];
+            if (transport) [transports addObject:transport];
+        }
+        _playlistTransports = [transports copy];
+    }
+    return self;
+}
+
+- (void)cancelPlaylistRequests {
+    if (!_playlistTransports.count) return;
+    (void)[self beginOperation:OTAPIOperationPlaylist];
+    for (OTHTTPClient *transport in _playlistTransports) [transport cancelAll];
+}
+
 - (void)dealloc {
+    [_playlistTransports release];
+    [_searchTransport release];
     [_generations release];
     [super dealloc];
 }
@@ -1023,21 +1112,15 @@ static BOOL OTPlaylistTrackHasDetails(OTTrack *track) {
                                                        timeoutInterval:30.0];
     [request setHTTPMethod:method];
     [request setValue:@"application/json" forHTTPHeaderField:@"Accept"];
-    BOOL cloak = [[URL absoluteString] hasPrefix:[[[OTSettings sharedSettings] soundcloakInstance] stringByAppendingString:@"/"]];
+    NSString *prefix = [[[OTSettings sharedSettings]
+        soundcloakInstance] stringByAppendingString:@"/"];
 
-    [request setValue:(cloak ? @"Chistocloud/1.1" : OTAPIMobileUserAgent)
-        forHTTPHeaderField:@"User-Agent"];
+    if (![[URL absoluteString] hasPrefix:prefix]) return nil;
+
     if (body != nil) [request setHTTPBody:body];
-    if (contentType != nil) [request setValue:contentType forHTTPHeaderField:@"Content-Type"];
-    if (!cloak && OTAPIIsMobileAPIURL(URL)) {
-        /* the mobile write api expects the current app headers from the decompiled client */
-        [request setValue:@"application/json; charset=utf-8" forHTTPHeaderField:@"Accept"];
-        [request setValue:OTAPIMobileAppVersion forHTTPHeaderField:@"App-Version"];
-        [request setValue:OTAPIMobileLocale() forHTTPHeaderField:@"App-Locale"];
-        [request setValue:@"prod" forHTTPHeaderField:@"App-Environment"];
-        NSString *deviceID = OTAPIDeviceIdentifier();
-        if ([deviceID length] > 0) [request setValue:deviceID forHTTPHeaderField:@"UDID"];
-    }
+    if (contentType != nil)
+        [request setValue:contentType
+            forHTTPHeaderField:@"Content-Type"];
     return request;
 }
 
@@ -1110,14 +1193,36 @@ static BOOL OTPlaylistTrackHasDetails(OTTrack *track) {
                 return;
             }
         }
-        OTAPIDeliverOnMain(^{ completion(root, nil); });
+        OTAPIDeliverOnMain(^{
+            if ((instanceMetadata && instanceGeneration != [[OTSettings sharedSettings] soundcloakGeneration]) ||
+                (operation != nil && ![self isGenerationCurrent:generation forOperation:operation])) {
+                completion(nil, OTAPIErrorWithCode(OTAPIErrorSuperseded, @"a newer request replaced this one"));
+            } else {
+                completion(root, nil);
+            }
+        });
     };
-    [[OTHTTPClient sharedClient] performRequest:request completion:^(NSData *data, NSHTTPURLResponse *response, NSError *error) {
-        if (!error && (!instanceMetadata || instanceGeneration == [[OTSettings sharedSettings] soundcloakGeneration]) &&
+    OTHTTPClient *transport = _searchTransport ?: [OTHTTPClient sharedClient];
+    if ([operation isEqualToString:OTAPIOperationPlaylist] && _playlistTransports.count) {
+        /* One worker and one TLS cache in each lane. Never share a live SSL
+           object across workers. */
+        @synchronized(self) {
+            transport = [_playlistTransports objectAtIndex:
+                _playlistTransportIndex++ % _playlistTransports.count];
+        }
+    }
+    [transport performRequest:request completion:^(NSData *data, NSHTTPURLResponse *response, NSError *error) {
+        if (!error && (operation == nil || [self isGenerationCurrent:generation forOperation:operation]) &&
+            (!instanceMetadata || instanceGeneration == [[OTSettings sharedSettings] soundcloakGeneration]) &&
             ot_collection_should_retry(retryCollection, response.statusCode, data.bytes, data.length)) {
             [self sendRequest:request operation:operation generation:generation completion:completion];
         } else {
-            handler(data, response, error);
+            dispatch_async(dispatch_get_global_queue(
+                DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+                NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+                handler(data, response, error);
+                [pool drain];
+            });
         }
     }];
 }
@@ -1530,168 +1635,157 @@ static BOOL OTPlaylistTrackHasDetails(OTTrack *track) {
     [self requestTrackWithID:trackID operation:OTAPIOperationTrack generation:generation completion:completion];
 }
 
-- (void)finishPlaylist:(OTPlaylist *)playlist original:(NSArray *)original
-                 byID:(NSDictionary *)byID error:(NSError *)error
-           completion:(void (^)(OTPlaylist *, NSError *))completion {
-    NSMutableArray *ordered = [NSMutableArray arrayWithCapacity:original.count];
-    for (OTTrack *entry in original) {
-        OTTrack *track = [byID objectForKey:[NSNumber numberWithLongLong:entry.trackID]];
-        if (!track && entry.title.length) track = entry;
-        if (!track) continue;
-        if (playlist.album) track.albumID = playlist.playlistID;
-        [ordered addObject:track];
-    }
-    playlist.tracks = ordered;
-    /* Missing entries may be deleted/private; never present empty names. */
-    completion(playlist, error);
+- (BOOL)isPlaylistLoadCurrent:(OTPlaylistLoad *)load {
+    return [self isGenerationCurrent:load->generation forOperation:OTAPIOperationPlaylist] &&
+        load->instanceGeneration == [[OTSettings sharedSettings] soundcloakGeneration] &&
+        [load->instance isEqualToString:[[OTSettings sharedSettings] soundcloakInstance]];
 }
 
-/* Some instances return fewer objects than requested. Resolve only the
-   missing IDs, serially; unavailable tracks remain omitted. */
-/* Resolve missing playlist entries in bounded parallel waves instead of one
-   serial request per track: 4 concurrent requests cut large-playlist loading
-   time roughly 4x without exceeding the HTTP worker pool. */
-static const NSUInteger OT_HYDRATE_PARALLELISM = 4;
-
-- (void)hydratePlaylistMissing:(NSArray *)batch index:(NSUInteger)index
-                          byID:(NSMutableDictionary *)byID generation:(NSUInteger)generation
-                      instance:(NSString *)instance completion:(void (^)(NSError *))completion {
-    if (![self isGenerationCurrent:generation forOperation:OTAPIOperationPlaylist] ||
-        ![instance isEqualToString:[[OTSettings sharedSettings] soundcloakInstance]]) {
-        completion(OTAPIErrorWithCode(OTAPIErrorSuperseded, @"a newer request replaced this one"));
+/* Resolve only missing entries, in small waves. An error must never prevent
+   the remaining callbacks from draining the wave. */
+- (void)hydratePlaylistMissing:(OTPlaylistLoad *)load batch:(NSArray *)batch
+                         index:(NSUInteger)index completion:(void (^)(NSError *))done {
+    if (![self isPlaylistLoadCurrent:load]) {
+        [load supersede];
         return;
     }
-    NSMutableArray *wave = [NSMutableArray arrayWithCapacity:OT_HYDRATE_PARALLELISM];
+    NSMutableArray *wave = [NSMutableArray arrayWithCapacity:OTPlaylistParallelism];
     NSUInteger next = index;
-    while (wave.count < OT_HYDRATE_PARALLELISM && next < batch.count) {
-        NSNumber *key = [batch objectAtIndex:next];
-        next++;
-        if (![byID objectForKey:key]) [wave addObject:key];
+    while (wave.count < OTPlaylistParallelism && next < batch.count) {
+        NSNumber *key = [batch objectAtIndex:next++];
+        if ([load->pending containsObject:key]) [wave addObject:key];
     }
-    if (wave.count == 0) { completion(nil); return; }
-    __block NSUInteger remaining = wave.count;
-    __block NSError *firstError = nil;
+    if (!wave.count) { done(nil); return; }
+
+    __block size_t remaining = wave.count;
+    NSMutableArray *errors = [NSMutableArray arrayWithCapacity:1];
     for (NSNumber *key in wave) {
-        [self requestTrackWithID:key.longLongValue operation:OTAPIOperationPlaylist generation:generation
-            completion:^(OTTrack *track, NSError *error) {
-            if (firstError != nil) return;
-            NSInteger status = [[error.userInfo objectForKey:OTAPIHTTPStatusKey] integerValue];
-            if (error && status != 403 && status != 404 && status != 410) {
-                firstError = [error retain];
-            } else if (track.trackID > 0 && track.title.length) {
-                [byID setObject:track forKey:key];
-            }
-            if (--remaining == 0) {
-                NSError *failure = [firstError autorelease];
-                if (failure) completion(failure);
-                else [self hydratePlaylistMissing:batch index:next byID:byID generation:generation
-                                       instance:instance completion:completion];
-            }
-        }];
+        [self requestTrackWithID:key.longLongValue operation:OTAPIOperationPlaylist
+            generation:load->generation completion:^(OTTrack *track, NSError *error) {
+                BOOL current = [self isPlaylistLoadCurrent:load];
+                if (current) {
+                    NSInteger status = [[error.userInfo objectForKey:OTAPIHTTPStatusKey] integerValue];
+                    if (error && status != 403 && status != 404 && status != 410) {
+                        if (!errors.count) [errors addObject:error];
+                    } else {
+                        if (track.trackID == key.longLongValue && track.title.length)
+                            [load->byID setObject:track forKey:key];
+                        [load->pending removeObject:key];
+                    }
+                }
+                if (!ot_playlist_wave_finish(&remaining)) return;
+                NSError *failure = errors.count ? [errors objectAtIndex:0] : nil;
+                if (!current) { [load supersede]; return; }
+                [load publish];
+                if (failure) done(failure);
+                else [self hydratePlaylistMissing:load batch:batch index:next completion:done];
+            }];
     }
 }
 
-- (void)hydratePlaylist:(OTPlaylist *)playlist original:(NSArray *)original
-                   ids:(NSArray *)ids offset:(NSUInteger)offset
-                  byID:(NSMutableDictionary *)byID generation:(NSUInteger)generation
-              instance:(NSString *)instance completion:(void (^)(OTPlaylist *, NSError *))completion {
-    if (![self isGenerationCurrent:generation forOperation:OTAPIOperationPlaylist] ||
-        ![instance isEqualToString:[[OTSettings sharedSettings] soundcloakInstance]]) {
-        completion(nil, OTAPIErrorWithCode(OTAPIErrorSuperseded, @"a newer request replaced this one"));
-        return;
-    }
-    if (offset >= ids.count) {
-        [self finishPlaylist:playlist original:original byID:byID error:nil completion:completion];
-        return;
-    }
-    NSUInteger count = ot_playlist_batch_size(ids.count, offset);
-    NSArray *batch = [ids subarrayWithRange:NSMakeRange(offset, count)];
+- (void)hydratePlaylist:(OTPlaylistLoad *)load offset:(NSUInteger)offset {
+    if (![self isPlaylistLoadCurrent:load]) { [load supersede]; return; }
+    if (offset >= load->ids.count) { [load finish:nil]; return; }
+
+    NSUInteger count = ot_playlist_progressive_batch_size(load->ids.count, offset);
+    NSArray *batch = [load->ids subarrayWithRange:NSMakeRange(offset, count)];
+    void (^resolveMissing)(void) = ^{
+        [self hydratePlaylistMissing:load batch:batch index:0 completion:^(NSError *error) {
+            if (![self isPlaylistLoadCurrent:load]) { [load supersede]; return; }
+            if (error) [load finish:error];
+            else [self hydratePlaylist:load offset:offset + count];
+        }];
+    };
+
+    if (load->bulkUnsupported) { resolveMissing(); return; }
     NSMutableArray *strings = [NSMutableArray arrayWithCapacity:count];
     for (NSNumber *key in batch) [strings addObject:key.stringValue];
-    NSDictionary *params = [NSDictionary dictionaryWithObject:[strings componentsJoinedByString:@","] forKey:@"ids"];
-    NSURLRequest *request = [self requestForURLString:OTAPIEndpointURL(@"tracks", params) method:@"GET" body:nil contentType:nil];
-    [self sendRequest:request operation:OTAPIOperationPlaylist generation:generation
-           completion:^(id root, NSError *error) {
-        if (![self isGenerationCurrent:generation forOperation:OTAPIOperationPlaylist] ||
-            ![instance isEqualToString:[[OTSettings sharedSettings] soundcloakInstance]]) {
-            completion(nil, OTAPIErrorWithCode(OTAPIErrorSuperseded, @"a newer request replaced this one"));
-            return;
-        }
-        id values = [root isKindOfClass:[NSDictionary class]] ? [root objectForKey:@"collection"] : root;
-        NSArray *tracks = error ? nil : OTAPITracksFromCollection(values, NULL, NULL);
-        NSInteger status = [[error.userInfo objectForKey:OTAPIHTTPStatusKey] integerValue];
-        if (!tracks && error && status != 400 && status != 404 && status != 405) {
-            [self finishPlaylist:playlist original:original byID:byID error:error completion:completion];
-            return;
-        }
-        /* An instance can omit bulk support or return an empty response.
-           The ordinary public single-track metadata request remains available. */
-        NSSet *requested = [NSSet setWithArray:batch];
-        for (OTTrack *track in tracks) {
-            NSNumber *key = [NSNumber numberWithLongLong:track.trackID];
-            if ([requested containsObject:key] && OTPlaylistTrackHasDetails(track))
-                [byID setObject:track forKey:key];
-        }
-        [self hydratePlaylistMissing:batch index:0 byID:byID generation:generation instance:instance
-            completion:^(NSError *failure) {
-            if (failure) {
-                [self finishPlaylist:playlist original:original byID:byID error:failure completion:completion];
+    NSDictionary *params = [NSDictionary dictionaryWithObject:
+        [strings componentsJoinedByString:@","] forKey:@"ids"];
+    NSURLRequest *request = [self requestForURLString:OTAPIEndpointURL(@"tracks", params)
+        method:@"GET" body:nil contentType:nil];
+    [self sendRequest:request operation:OTAPIOperationPlaylist generation:load->generation
+        completion:^(id root, NSError *error) {
+            if (![self isPlaylistLoadCurrent:load]) { [load supersede]; return; }
+            NSInteger status = [[error.userInfo objectForKey:OTAPIHTTPStatusKey] integerValue];
+            if (error && status != 400 && status != 404 && status != 405) {
+                [load finish:error];
                 return;
             }
-            [self hydratePlaylist:playlist original:original ids:ids offset:offset + count
-                             byID:byID generation:generation instance:instance completion:completion];
+            /* HTTP 405 definitively indicates the method is not supported.
+               Avoid repeating the same failing bulk call for later batches. */
+            if (status == 405) load->bulkUnsupported = YES;
+            id values = [root isKindOfClass:[NSDictionary class]] ? [root objectForKey:@"collection"] : root;
+            NSArray *tracks = error ? nil : OTAPITracksFromCollection(values, NULL, NULL);
+            NSSet *requested = [NSSet setWithArray:batch];
+            for (OTTrack *track in tracks) {
+                NSNumber *key = [NSNumber numberWithLongLong:track.trackID];
+                if ([requested containsObject:key] && OTPlaylistTrackHasDetails(track)) {
+                    [load->byID setObject:track forKey:key];
+                    [load->pending removeObject:key];
+                }
+            }
+            [load publish];
+            resolveMissing();
         }];
-    }];
 }
 
 - (void)fetchPlaylistWithID:(long long)playlistID
                  completion:(void (^)(OTPlaylist *playlist, NSError *error))completion {
-    if (completion == nil) return;
+    [self fetchPlaylistWithID:playlistID progress:nil completion:completion];
+}
+
+- (void)fetchPlaylistWithID:(long long)playlistID
+                   progress:(void (^)(OTPlaylist *playlist))progress
+                 completion:(void (^)(OTPlaylist *playlist, NSError *error))completion {
+    if (!completion) return;
     NSUInteger generation = [self beginOperation:OTAPIOperationPlaylist];
-    NSString *instance = [[OTSettings sharedSettings] soundcloakInstance];
+    OTSettings *settings = [OTSettings sharedSettings];
+    NSString *instance = [settings soundcloakInstance];
+    int32_t instanceGeneration = [settings soundcloakGeneration];
     if (playlistID <= 0) {
         OTAPIDeliverOnMain(^{ completion(nil, OTAPIInvalidArgumentError(@"the playlist id is invalid")); });
         return;
     }
     NSString *path = [NSString stringWithFormat:@"playlists/%lld", playlistID];
-    NSString *URLString = OTAPIEndpointURL(path, nil);
-    NSMutableURLRequest *request = [self requestForURLString:URLString method:@"GET" body:nil contentType:nil];
-    if (request == nil) {
-        OTAPIDeliverOnMain(^{ completion(nil, OTAPIInvalidArgumentError(@"the request url is invalid")); });
-        return;
-    }
-    [self sendRequest:request
-             operation:OTAPIOperationPlaylist
-            generation:generation
-            completion:^(id root, NSError *error) {
-        if (error != nil) {
-            completion(nil, error);
-            return;
-        }
-        OTPlaylist *playlist = OTAPIPlaylistFromValue(root);
-        if (!playlist || playlist.playlistID != playlistID) {
-            completion(nil, OTAPIMalformedError(@"soundcloud returned an invalid playlist"));
-            return;
-        }
-        NSArray *original = [NSArray arrayWithArray:playlist.tracks ?: [NSArray array]];
-        NSMutableDictionary *byID = [NSMutableDictionary dictionary];
-        NSMutableArray *ids = [NSMutableArray array];
-        NSMutableSet *seen = [NSMutableSet set];
-        for (OTTrack *track in original) {
-            NSNumber *key = [NSNumber numberWithLongLong:track.trackID];
-            if (OTPlaylistTrackHasDetails(track)) [byID setObject:track forKey:key];
-            else if (track.trackID > 0 && ![seen containsObject:key]) {
-                [seen addObject:key];
-                [ids addObject:key];
+    NSURLRequest *request = [self requestForURLString:OTAPIEndpointURL(path, nil)
+        method:@"GET" body:nil contentType:nil];
+    [self sendRequest:request operation:OTAPIOperationPlaylist generation:generation
+        completion:^(id root, NSError *error) {
+            if (error) { completion(nil, error); return; }
+            OTPlaylist *playlist = OTAPIPlaylistFromValue(root);
+            if (!playlist || playlist.playlistID != playlistID) {
+                completion(nil, OTAPIMalformedError(@"soundcloud returned an invalid playlist"));
+                return;
             }
-        }
-        /* Remove resolved IDs in one pass, without repeated array shifts. */
-        NSMutableArray *unresolved = [NSMutableArray arrayWithCapacity:ids.count];
-        for (NSNumber *key in ids) if (![byID objectForKey:key]) [unresolved addObject:key];
-        ids = unresolved;
-        [self hydratePlaylist:playlist original:original ids:ids offset:0
-                         byID:byID generation:generation instance:instance completion:completion];
-    }];
+            OTPlaylistLoad *load = [[[OTPlaylistLoad alloc] init] autorelease];
+            load->playlist = [playlist retain];
+            load->original = [playlist.tracks copy];
+            load->byID = [[NSMutableDictionary alloc] init];
+            load->generation = generation;
+            load->instance = [instance copy];
+            load->instanceGeneration = instanceGeneration;
+            load->progress = [progress copy];
+            load->completion = [completion copy];
+
+            NSMutableArray *ids = [NSMutableArray array];
+            NSMutableSet *seen = [NSMutableSet set];
+            for (OTTrack *track in load->original) {
+                NSNumber *key = [NSNumber numberWithLongLong:track.trackID];
+                if (OTPlaylistTrackHasDetails(track)) [load->byID setObject:track forKey:key];
+                else if (track.trackID > 0 && ![seen containsObject:key]) {
+                    [seen addObject:key];
+                    [ids addObject:key];
+                }
+            }
+            NSMutableArray *unresolved = [NSMutableArray arrayWithCapacity:ids.count];
+            for (NSNumber *key in ids) if (![load->byID objectForKey:key]) [unresolved addObject:key];
+            load->ids = [unresolved copy];
+            load->pending = [[NSMutableSet alloc] initWithArray:unresolved];
+            if (![self isPlaylistLoadCurrent:load]) { [load supersede]; return; }
+            [load publish];
+            [self hydratePlaylist:load offset:0];
+        }];
 }
 
 - (void)fetchUserWithID:(long long)userID
@@ -1814,7 +1908,7 @@ static const NSUInteger OT_HYDRATE_PARALLELISM = 4;
     }
     NSDictionary *parameters = [NSDictionary dictionaryWithObjectsAndKeys:
                                 query, @"q",
-                                [NSNumber numberWithUnsignedInteger:OTAPIDefaultPageLimit], @"limit",
+                                [NSNumber numberWithUnsignedInteger:15], @"limit",
                                 [NSNumber numberWithUnsignedInteger:offset], @"offset",
                                 nil];
     NSString *URLString = OTAPIEndpointURL(@"search/tracks", parameters);
@@ -1852,7 +1946,7 @@ static const NSUInteger OT_HYDRATE_PARALLELISM = 4;
     }
     NSDictionary *parameters = [NSDictionary dictionaryWithObjectsAndKeys:
                                 query, @"q",
-                                [NSNumber numberWithUnsignedInteger:OTAPIDefaultPageLimit], @"limit",
+                                [NSNumber numberWithUnsignedInteger:15], @"limit",
                                 [NSNumber numberWithUnsignedInteger:offset], @"offset",
                                 nil];
     NSString *URLString = OTAPIEndpointURL(@"search/users", parameters);
@@ -1890,7 +1984,7 @@ static const NSUInteger OT_HYDRATE_PARALLELISM = 4;
     }
     NSDictionary *parameters = [NSDictionary dictionaryWithObjectsAndKeys:
                                 query, @"q",
-                                [NSNumber numberWithUnsignedInteger:OTAPIDefaultPageLimit], @"limit",
+                                [NSNumber numberWithUnsignedInteger:15], @"limit",
                                 [NSNumber numberWithUnsignedInteger:offset], @"offset",
                                 nil];
     NSString *URLString = OTAPIEndpointURL(@"search/playlists", parameters);

@@ -1,3 +1,4 @@
+#import "OTSettings.h"
 #import "OTNotice.h"
 #import "OTModels.h"
 #import "OTShare.h"
@@ -47,12 +48,18 @@
 @implementation OTShare
 
 + (NSString *)linkForTrack:(OTTrack *)track {
-    NSURL *url = [NSURL URLWithString:track.permalinkURLString ?: @""];
-    if ([url.scheme.lowercaseString isEqualToString:@"https"] &&
-        [url.host.lowercaseString isEqualToString:@"soundcloud.com"] && !url.user && !url.password && !url.port) {
-        return track.permalinkURLString;
+    NSURL *url = [NSURL URLWithString:
+        track.permalinkURLString ?: @""];
+
+    if ([url.path rangeOfString:
+        @"^/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+$"
+        options:NSRegularExpressionSearch].location
+        == NSNotFound || !url.path.length) {
+        return nil;
     }
-    return [NSString stringWithFormat:@"https://soundcloud.com/tracks/%lld", track.trackID];
+
+    return [[[OTSettings sharedSettings]
+        soundcloakInstance] stringByAppendingString:url.path];
 }
 
 + (void)shareText:(NSString *)text URLString:(NSString *)URLString

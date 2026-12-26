@@ -1,3 +1,4 @@
+#import "OTSettings.h"
 #import "OTAppDelegate.h"
 #import "OTRootViewController.h"
 #import "OTPlayer.h"
@@ -138,7 +139,7 @@ NSString *const OTWirelessDataAvailableNotification = @"OTWirelessDataAvailableN
         [configuration setWaitsForConnectivity:YES];
     id<OTWirelessDataSession> session = [sessionClass performSelector:createSession withObject:configuration];
     if (!session) return;
-    NSURL *url = [NSURL URLWithString:@"https://api.soundcloud.com/"];
+    NSURL *url = [NSURL URLWithString:[[OTSettings sharedSettings] soundcloakInstance]];
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url
         cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:15];
     [request setHTTPMethod:@"HEAD"];

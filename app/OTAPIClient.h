@@ -27,6 +27,11 @@ extern NSString * const OTAPIHTTPStatusKey;
 @property (nonatomic, readonly, copy) NSString *accessToken;
 @property (nonatomic, readonly, getter=isAuthorized) BOOL authorized;
 + (OTAPIClient *)sharedClient;
+/* A view owns its playlist client; its workers cannot block playback or search. */
+- (id)initForPlaylist;
+- (void)cancelPlaylistRequests;
++ (OTAPIClient *)searchClient;
+- (void)cancelSearchRequests;
 
 /* public and account reads */
 - (void)fetchAlbumsForUserID:(long long)userID completion:(void (^)(NSArray *, NSString *, NSError *))completion;
@@ -45,6 +50,9 @@ extern NSString * const OTAPIHTTPStatusKey;
 - (void)fetchTrackWithID:(long long)trackID
               completion:(void (^)(OTTrack *track, NSError *error))completion;
 - (void)fetchPlaylistWithID:(long long)playlistID
+                 completion:(void (^)(OTPlaylist *playlist, NSError *error))completion;
+- (void)fetchPlaylistWithID:(long long)playlistID
+                   progress:(void (^)(OTPlaylist *playlist))progress
                  completion:(void (^)(OTPlaylist *playlist, NSError *error))completion;
 - (void)fetchUserWithID:(long long)userID
              completion:(void (^)(OTUser *user, NSError *error))completion;

@@ -903,6 +903,7 @@ static uint64_t deadline_new(int timeout_ms)
 
 typedef struct {
     SSL_CTX *ctx;
+    SSL_SESSION *session;
     uint64_t overall_deadline;
     int connect_timeout_ms;
     int tls_timeout_ms;
@@ -917,6 +918,7 @@ typedef struct {
     int fd;
     SSL *ssl;
     const ot_http_request *request;
+    int framed_body;
 } ot_http_io;
 
 static int is_cancelled(const ot_http_call *call)
@@ -1234,6 +1236,9 @@ static ot_http_status tls_connect(ot_http_call *call, int fd, const ot_http_url 
             SSL_free(ssl);
             return OT_HTTP_ERR_TLS;
         }
+    }
+    if (call->session != NULL) {
+        if (SSL_set_session(ssl, call->session) != 1) ERR_clear_error();
     }
     phase_deadline = deadline_new(call->tls_timeout_ms);
     for (;;) {
@@ -2158,6 +2163,13 @@ static ot_http_status read_close_delimited_body(ot_http_reader *reader,
     return OT_HTTP_OK;
 }
 
+static int reader_consumed(const ot_http_reader *reader)
+{
+    return !reader->eof &&
+           reader->prefix_position == reader->prefix_length &&
+           reader->buffer_position == reader->buffer_length;
+}
+
 static ot_http_status read_response_body(ot_http_io *io, const uint8_t *prefix,
                                          size_t prefix_length, ot_http_response *response,
                                          size_t maximum)
@@ -2189,7 +2201,9 @@ static ot_http_status read_response_body(ot_http_io *io, const uint8_t *prefix,
             err_set(io->call->error, "unsupported Transfer-Encoding");
             return OT_HTTP_ERR_UNSUPPORTED;
         }
-        return read_chunked_body(&reader, response, maximum);
+        status = read_chunked_body(&reader, response, maximum);
+        io->framed_body = status == OT_HTTP_OK && reader_consumed(&reader);
+        return status;
     }
     if (has_content_length) {
         status = parse_content_length(response, &content_length);
@@ -2202,6 +2216,7 @@ static ot_http_status read_response_body(ot_http_io *io, const uint8_t *prefix,
             return OT_HTTP_ERR_TOO_LARGE;
         }
         if (content_length == 0) {
+            io->framed_body = reader_consumed(&reader);
             return OT_HTTP_OK;
         }
         {
@@ -2225,6 +2240,7 @@ static ot_http_status read_response_body(ot_http_io *io, const uint8_t *prefix,
             response->body = body;
             response->body_length = body_length;
         }
+        io->framed_body = reader_consumed(&reader);
         return OT_HTTP_OK;
     }
     return read_close_delimited_body(&reader, response, maximum);
@@ -2298,6 +2314,7 @@ typedef struct {
     const uint8_t *body;
     size_t body_length;
     int drop_credentials;
+    int keep_alive;
     const char *const *request_headers;
     const ot_http_overrides *headers;
 } ot_http_exchange;
@@ -2524,7 +2541,8 @@ static ot_http_status send_request(ot_http_io *io, const ot_http_exchange *excha
                      (int)exchange->headers->accept_length,
                      exchange->headers->accept) ||
         !text_append(&text, "Accept-Encoding: identity\r\n") ||
-        !text_append(&text, "Connection: close\r\n")) {
+        !text_append(&text, "Connection: %s\r\n",
+                     exchange->keep_alive ? "keep-alive" : "close")) {
         free(head);
         err_set(io->call->error, "the request headers exceed %lu bytes",
                 (unsigned long)OT_HTTP_MAX_REQUEST_HEAD_BYTES);
@@ -2622,6 +2640,159 @@ static void hop_close(ot_http_hop *hop)
     hop->head = NULL;
     hop->read_length = 0;
     hop->head_end = 0;
+}
+
+/* One verified origin per owning HTTP worker/client, no global socket pool. */
+#define OT_HTTP_REUSE_IDLE_MS 12000u
+#define OT_HTTP_REUSE_CONTEXT_MS 300000u
+
+struct ot_http_reuse {
+    SSL_CTX *ctx;
+    SSL_SESSION *session;
+    SSL *ssl;
+    int fd;
+    char host[OT_HTTP_MAX_HOST_LENGTH + 1u];
+    uint16_t port;
+    char *ca_file;
+    uint64_t created;
+    uint64_t idle_since;
+};
+
+ot_http_reuse *ot_http_reuse_create(void)
+{
+    ot_http_reuse *reuse = (ot_http_reuse *)calloc(1, sizeof(*reuse));
+    if (reuse != NULL) reuse->fd = -1;
+    return reuse;
+}
+
+void ot_http_reuse_close_idle(ot_http_reuse *reuse)
+{
+    if (reuse == NULL) return;
+    if (reuse->ssl != NULL) SSL_free(reuse->ssl);
+    if (reuse->fd >= 0) close(reuse->fd);
+    reuse->ssl = NULL;
+    reuse->fd = -1;
+    reuse->idle_since = 0;
+}
+
+int ot_http_reuse_has_idle(const ot_http_reuse *reuse)
+{
+    return reuse != NULL && reuse->ssl != NULL && reuse->fd >= 0;
+}
+
+static void reuse_reset(ot_http_reuse *reuse)
+{
+    ot_http_reuse_close_idle(reuse);
+    if (reuse->session != NULL) SSL_SESSION_free(reuse->session);
+    if (reuse->ctx != NULL) SSL_CTX_free(reuse->ctx);
+    free(reuse->ca_file);
+    reuse->session = NULL;
+    reuse->ctx = NULL;
+    reuse->ca_file = NULL;
+    reuse->host[0] = '\0';
+    reuse->created = 0;
+}
+
+void ot_http_reuse_free(ot_http_reuse *reuse)
+{
+    if (reuse == NULL) return;
+    reuse_reset(reuse);
+    free(reuse);
+}
+
+static ot_http_status reuse_prepare(ot_http_reuse *reuse, ot_http_call *call,
+                                    const ot_http_request *request, const ot_http_url *url)
+{
+    uint64_t now = http_now_ms();
+    ot_http_status status;
+
+    if (reuse->ctx != NULL && reuse->ca_file != NULL &&
+        strcmp(reuse->host, url->host) == 0 && reuse->port == url->port &&
+        strcmp(reuse->ca_file, request->ca_file) == 0 &&
+        now >= reuse->created && now - reuse->created < OT_HTTP_REUSE_CONTEXT_MS) {
+        return OT_HTTP_OK;
+    }
+    reuse_reset(reuse);
+    reuse->ca_file = strdup(request->ca_file);
+    if (reuse->ca_file == NULL) return OT_HTTP_ERR_MEMORY;
+    status = make_context(call, request, &reuse->ctx);
+    if (status != OT_HTTP_OK) {
+        reuse_reset(reuse);
+        return status;
+    }
+    SSL_CTX_set_session_cache_mode(reuse->ctx, SSL_SESS_CACHE_CLIENT |
+                                            SSL_SESS_CACHE_NO_INTERNAL_STORE);
+    memcpy(reuse->host, url->host, strlen(url->host) + 1u);
+    reuse->port = url->port;
+    reuse->created = now;
+    return OT_HTTP_OK;
+}
+
+static int reuse_take(ot_http_reuse *reuse, ot_http_hop *hop)
+{
+    struct pollfd descriptor;
+    uint64_t now = http_now_ms();
+
+    if (!ot_http_reuse_has_idle(reuse)) return 0;
+    descriptor.fd = reuse->fd;
+    descriptor.events = POLLIN;
+    descriptor.revents = 0;
+    /* Do not use a socket with an expired idle interval, EOF, or pending bytes. */
+    if (now < reuse->idle_since || now - reuse->idle_since >= OT_HTTP_REUSE_IDLE_MS ||
+        SSL_pending(reuse->ssl) != 0 || SSL_get_shutdown(reuse->ssl) != 0 ||
+        poll(&descriptor, 1, 0) != 0) {
+        ot_http_reuse_close_idle(reuse);
+        return 0;
+    }
+    hop->fd = reuse->fd;
+    hop->ssl = reuse->ssl;
+    reuse->fd = -1;
+    reuse->ssl = NULL;
+    return 1;
+}
+
+static void reuse_remember_session(ot_http_reuse *reuse, SSL *ssl)
+{
+    SSL_SESSION *session = SSL_get_session(ssl);
+    SSL_SESSION *copy;
+    if (session == NULL || !SSL_SESSION_is_resumable(session)) return;
+    /* Independent copy: freeing an ungracefully closed SSL must not invalidate it. */
+    copy = SSL_SESSION_dup(session);
+    if (copy == NULL) return;
+    if (reuse->session != NULL) SSL_SESSION_free(reuse->session);
+    reuse->session = copy;
+}
+
+static int response_can_reuse(const ot_http_response *response)
+{
+    size_t i;
+    if (strcmp(response->http_version, "HTTP/1.1") != 0) return 0;
+    for (i = 0; i < response->header_count; i++) {
+        const char *p;
+        if (!header_name_equals(response->headers[i].name, "Connection")) continue;
+        p = response->headers[i].value;
+        while (*p != '\0') {
+            const char *end = strchr(p, ',');
+            const char *finish;
+            if (end == NULL) end = p + strlen(p);
+            finish = trim_ows_end(p, end);
+            p = skip_ows(p, finish);
+            if ((size_t)(finish - p) == 5u && ascii_case_equal_n(p, "close", 5u)) return 0;
+            if (*end == '\0') break;
+            p = end + 1;
+        }
+    }
+    return 1;
+}
+
+static void reuse_store(ot_http_reuse *reuse, ot_http_hop *hop)
+{
+    ot_http_reuse_close_idle(reuse);
+    reuse->fd = hop->fd;
+    reuse->ssl = hop->ssl;
+    reuse->idle_since = http_now_ms();
+    hop->fd = -1;
+    hop->ssl = NULL;
 }
 
 static int find_head_end(const uint8_t *buffer, size_t length, size_t *out_end)
@@ -2818,6 +2989,7 @@ ot_http_status ot_http_perform(const ot_http_request *request, ot_http_response 
     ot_http_exchange exchange;
     ot_http_url current_url;
     SSL_CTX *context = NULL;
+    ot_http_reuse *reuse = NULL;
     char current_text[OT_HTTP_MAX_URL_LENGTH + 1u];
     char resolved_text[OT_HTTP_MAX_URL_LENGTH + 1u];
     ot_http_method method;
@@ -2892,11 +3064,18 @@ ot_http_status ot_http_perform(const ot_http_request *request, ot_http_response 
         status = OT_HTTP_ERR_CANCELLED;
         goto finish;
     }
-    status = make_context(&call, request, &context);
-    if (status != OT_HTTP_OK) {
-        goto finish;
+    if (request->reuse != NULL && current_url.secure && method == OT_HTTP_METHOD_GET &&
+        request->body_length == 0 && request->write_body == NULL && route_connect == NULL &&
+        !request->allow_plain_http) {
+        reuse = request->reuse;
+        status = reuse_prepare(reuse, &call, request, &current_url);
+        if (status != OT_HTTP_OK) goto finish;
+        call.ctx = reuse->ctx;
+    } else {
+        status = make_context(&call, request, &context);
+        if (status != OT_HTTP_OK) goto finish;
+        call.ctx = context;
     }
-    call.ctx = context;
     memset(&exchange, 0, sizeof(exchange));
     exchange.method = method;
     exchange.body = request->body;
@@ -2908,14 +3087,39 @@ ot_http_status ot_http_perform(const ot_http_request *request, ot_http_response 
         size_t prefix_length;
         const uint8_t *prefix;
 
+        int reused_socket = 0;
+        int framed_body = 0;
         exchange.url = &current_url;
+        exchange.keep_alive = reuse != NULL && redirects == 0;
         hop_init(&hop);
-        status = hop_open(&hop, &call, &current_url);
-        if (status != OT_HTTP_OK) {
-            hop_close(&hop);
+        if (is_cancelled(&call)) {
+            status = OT_HTTP_ERR_CANCELLED;
             break;
         }
+        if (exchange.keep_alive) reused_socket = reuse_take(reuse, &hop);
+        if (!reused_socket) {
+            call.session = exchange.keep_alive ? reuse->session : NULL;
+            status = hop_open(&hop, &call, &current_url);
+            call.session = NULL;
+            if (status != OT_HTTP_OK) {
+                hop_close(&hop);
+                break;
+            }
+        }
         status = hop_exchange(&hop, &call, &exchange, response);
+        /* A stale idle socket can fail between poll and I/O. Retry a read once,
+           on the original overall deadline, before accepting any response. */
+        if (reused_socket && (status == OT_HTTP_ERR_IO ||
+            status == OT_HTTP_ERR_PROTOCOL || status == OT_HTTP_ERR_IO_TIMEOUT) &&
+            !is_cancelled(&call) && http_now_ms() < call.overall_deadline) {
+            hop_close(&hop);
+            response_clear(response);
+            err_init(&local_error);
+            call.session = reuse->session;
+            status = hop_open(&hop, &call, &current_url);
+            call.session = NULL;
+            if (status == OT_HTTP_OK) status = hop_exchange(&hop, &call, &exchange, response);
+        }
         if (status != OT_HTTP_OK) {
             hop_close(&hop);
             break;
@@ -3012,6 +3216,7 @@ ot_http_status ot_http_perform(const ot_http_request *request, ot_http_response 
             body_io.ssl = hop.ssl;
             status = read_response_body(&body_io, prefix, prefix_length, response,
                                         request->max_response);
+            framed_body = body_io.framed_body;
         }
         if (status != OT_HTTP_OK) {
             hop_close(&hop);
@@ -3019,6 +3224,13 @@ ot_http_status ot_http_perform(const ot_http_request *request, ot_http_response 
         }
         (void)snprintf(response->final_url, sizeof(response->final_url), "%s", current_text);
         response->redirects = redirects;
+        if (exchange.keep_alive && hop.ssl != NULL && !is_cancelled(&call)) {
+            reuse_remember_session(reuse, hop.ssl);
+            if (framed_body && response_can_reuse(response) &&
+                SSL_pending(hop.ssl) == 0 && SSL_get_shutdown(hop.ssl) == 0) {
+                reuse_store(reuse, &hop);
+            }
+        }
         hop_close(&hop);
         break;
     }

@@ -5,6 +5,7 @@
 #import "OTTextLabel.h"
 #import "OTRootScreen.h"
 #import "OTAPIClient.h"
+#import "OTSettings.h"
 #import "OTPlayer.h"
 #import "OTUserViewController.h"
 #import "OTPlaylistViewController.h"
@@ -56,19 +57,18 @@ static void OTSearchEnableKeyboardDismissOnDrag(UIScrollView *scrollView) {
     NSArray *_results;
     NSString *_nextHref;
     NSString *_query;
+    NSCache *_searchCache;
     OTSearchState _state;
     NSUInteger _generation;
     NSUInteger _queueGeneration;
     BOOL _loadingMore;
     BOOL _pageFailed;
-    NSTimer *_debounceTimer;
     CGFloat _layoutWidth;
 }
 - (void)layoutContent;
 - (OTSearchScope)currentScope;
 - (Class)resultClassForScope;
 - (NSString *)trimmedSearchBarText;
-- (void)cancelDebounce;
 - (void)resetToIdle;
 - (void)performSearchForQuery:(NSString *)query;
 - (void)finishFirstPageWithItems:(NSArray *)items nextHref:(NSString *)nextHref error:(NSError *)error;
@@ -88,14 +88,14 @@ static void OTSearchEnableKeyboardDismissOnDrag(UIScrollView *scrollView) {
     if (self) {
         _state = OTSearchStateIdle;
         _layoutWidth = -1.0f;
+        _searchCache = [[NSCache alloc] init];
+        [_searchCache setCountLimit:24];
     }
     return self;
 }
 
 - (void)dealloc {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
-    [_debounceTimer invalidate];
-    _debounceTimer = nil;
     [_searchBar removeTarget:self action:NULL forControlEvents:UIControlEventAllEvents];
     [_searchBar release];
     [_segments release];
@@ -103,6 +103,7 @@ static void OTSearchEnableKeyboardDismissOnDrag(UIScrollView *scrollView) {
     [_table release];
     [_results release];
     [_nextHref release];
+    [_searchCache release];
     [_query release];
     [super dealloc];
 }
@@ -120,7 +121,6 @@ static void OTSearchEnableKeyboardDismissOnDrag(UIScrollView *scrollView) {
     self.view.backgroundColor = OTChromeGroupedBackground();
 
     _searchBar = [[OTSearchField alloc] initWithFrame:CGRectZero];
-    [_searchBar addTarget:self action:@selector(searchChanged:) forControlEvents:UIControlEventEditingChanged];
     [_searchBar addTarget:self action:@selector(submitSearch:) forControlEvents:UIControlEventEditingDidEndOnExit];
     [_searchBar setSearchHint:OTL(@"Search Soundcloak")];
     [self.view addSubview:_searchBar];
@@ -202,8 +202,8 @@ static void OTSearchEnableKeyboardDismissOnDrag(UIScrollView *scrollView) {
     _searchBar.frame = CGRectMake(content.origin.x + 14, 6, MAX(0, content.size.width - 28), 36);
     CGFloat y = 48;
     _segments.hidden = YES;
-    for (UIButton *button in _scopeButtons) button.hidden = idle;
-    if (!idle) {
+    for (UIButton *button in _scopeButtons) button.hidden = NO;
+    {
         [self layoutScopeButtonsInFrame:CGRectMake(content.origin.x, y + 4, content.size.width, 32)];
         y += 44;
     }
@@ -237,14 +237,10 @@ static void OTSearchEnableKeyboardDismissOnDrag(UIScrollView *scrollView) {
     return [text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
 }
 
-- (void)cancelDebounce {
-    [_debounceTimer invalidate];
-    _debounceTimer = nil;
-}
 
 - (void)resetToIdle {
-    [self cancelDebounce];
     _generation++;
+    [[OTAPIClient searchClient] cancelSearchRequests];
     _queueGeneration = 0;
     [_query release];
     _query = nil;
@@ -263,41 +259,105 @@ static void OTSearchEnableKeyboardDismissOnDrag(UIScrollView *scrollView) {
 }
 
 - (void)performSearchForQuery:(NSString *)query {
-    if (![query isKindOfClass:[NSString class]] || query.length == 0) {
+    if (![query isKindOfClass:[NSString class]] ||
+        query.length == 0) {
         [self resetToIdle];
         return;
     }
+
     NSUInteger generation = ++_generation;
+    OTAPIClient *client = [OTAPIClient searchClient];
+    [client cancelSearchRequests];
+
     _queueGeneration = 0;
+
     [_query release];
     _query = [query copy];
+
     [_results release];
     _results = nil;
+
     [_nextHref release];
     _nextHref = nil;
-    _state = OTSearchStateLoading;
-    [self layoutContent];
+
     _loadingMore = NO;
     _pageFailed = NO;
+
+    OTSearchScope scope = [self currentScope];
+    OTSettings *settings = [OTSettings sharedSettings];
+    int32_t instanceGeneration = [settings soundcloakGeneration];
+
+    NSArray *cacheKey = [NSArray arrayWithObjects:
+        [settings soundcloakInstance] ?: @"",
+        [NSNumber numberWithInt:instanceGeneration],
+        [NSNumber numberWithInteger:scope],
+        query,
+        nil];
+
+    NSDictionary *cached = [_searchCache objectForKey:cacheKey];
+
+    NSTimeInterval now =
+        [[NSProcessInfo processInfo] systemUptime];
+
+    if (cached) {
+        NSTimeInterval age =
+            now - [[cached objectForKey:@"time"] doubleValue];
+
+        if (age >= 0 && age < 60.0) {
+            [self finishFirstPageWithItems:
+                [cached objectForKey:@"items"]
+                nextHref:[cached objectForKey:@"next"]
+                error:nil];
+
+            [self layoutContent];
+            [_table setContentOffset:CGPointZero animated:NO];
+            return;
+        }
+
+        [_searchCache removeObjectForKey:cacheKey];
+    }
+
+    _state = OTSearchStateLoading;
+    [self layoutContent];
     [_table reloadData];
     [_table setContentOffset:CGPointZero animated:NO];
-    OTSearchScope scope = [self currentScope];
-    OTAPIClient *client = [OTAPIClient sharedClient];
-    if (scope == OTSearchScopeTracks) {
-        [client searchTracks:query offset:0 completion:^(NSArray *tracks, NSString *nextHref, NSError *error) {
+
+    void (^complete)(NSArray *, NSString *, NSError *) =
+        ^(NSArray *items, NSString *nextHref, NSError *error) {
             if (generation != _generation) return;
-            [self finishFirstPageWithItems:tracks nextHref:nextHref error:error];
-        }];
-    } else if (scope == OTSearchScopePeople) {
-        [client searchUsers:query offset:0 completion:^(NSArray *users, NSString *nextHref, NSError *error) {
-            if (generation != _generation) return;
-            [self finishFirstPageWithItems:users nextHref:nextHref error:error];
-        }];
-    } else {
-        [client searchPlaylists:query offset:0 completion:^(NSArray *playlists, NSString *nextHref, NSError *error) {
-            if (generation != _generation) return;
-            [self finishFirstPageWithItems:playlists nextHref:nextHref error:error];
-        }];
+
+            if (instanceGeneration !=
+                [[OTSettings sharedSettings] soundcloakGeneration]) {
+                [self resetToIdle];
+                return;
+            }
+
+            [self finishFirstPageWithItems:items
+                nextHref:nextHref error:error];
+
+            if (_state == OTSearchStateLoaded && _results) {
+                NSDictionary *entry =
+                    [NSDictionary dictionaryWithObjectsAndKeys:
+                        _results, @"items",
+                        _nextHref ?: @"", @"next",
+                        [NSNumber numberWithDouble:
+                            [[NSProcessInfo processInfo] systemUptime]],
+                        @"time", nil];
+
+                [_searchCache setObject:entry forKey:cacheKey];
+            }
+        };
+
+    switch (scope) {
+        case OTSearchScopeTracks:
+            [client searchTracks:query offset:0 completion:complete];
+            break;
+        case OTSearchScopePeople:
+            [client searchUsers:query offset:0 completion:complete];
+            break;
+        case OTSearchScopePlaylists:
+            [client searchPlaylists:query offset:0 completion:complete];
+            break;
     }
 }
 
@@ -354,7 +414,7 @@ static void OTSearchEnableKeyboardDismissOnDrag(UIScrollView *scrollView) {
     _loadingMore = YES;
     _pageFailed = NO;
     [_table reloadData];
-    [[OTAPIClient sharedClient] fetchItemsPageAtHref:href completion:^(NSArray *items, NSString *nextHref, NSError *error) {
+    [[OTAPIClient searchClient] fetchItemsPageAtHref:href completion:^(NSArray *items, NSString *nextHref, NSError *error) {
         if (generation != _generation) return;
         _loadingMore = NO;
         if (error != nil || ![items isKindOfClass:[NSArray class]]) {
@@ -380,7 +440,6 @@ static void OTSearchEnableKeyboardDismissOnDrag(UIScrollView *scrollView) {
 }
 
 - (void)retrySearch:(id)sender {
-    [self cancelDebounce];
     NSString *trimmed = [self trimmedSearchBarText];
     if (trimmed.length == 0) {
         [self resetToIdle];
@@ -410,46 +469,25 @@ static void OTSearchEnableKeyboardDismissOnDrag(UIScrollView *scrollView) {
         if (index == _segments.selectedSegmentIndex) return;
         _segments.selectedSegmentIndex = index;
     }
-    [self cancelDebounce];
-    NSString *trimmed = [self trimmedSearchBarText];
-    if (trimmed.length == 0) {
+
+    NSString *query = [self trimmedSearchBarText];
+    if (_query.length > 0 && [query isEqualToString:_query]) {
+        [self performSearchForQuery:query];
+    } else {
         [self resetToIdle];
-        return;
     }
-    [self performSearchForQuery:trimmed];
 }
 
-- (void)searchChanged:(UITextField *)field {
-    [self cancelDebounce];
-    NSString *trimmed = [self trimmedSearchBarText];
-    if (trimmed.length == 0) {
-        [self resetToIdle];
-        return;
-    }
-    _debounceTimer = [NSTimer scheduledTimerWithTimeInterval:0.35 target:self selector:@selector(debounceFired:)
-                                                     userInfo:nil repeats:NO];
-}
 
-- (void)debounceFired:(NSTimer *)timer {
-    if (timer != _debounceTimer) return;
-    _debounceTimer = nil;
-    NSString *trimmed = [self trimmedSearchBarText];
-    if (trimmed.length == 0) {
-        [self resetToIdle];
-        return;
-    }
-    [self performSearchForQuery:trimmed];
-}
 
 - (void)submitSearch:(UITextField *)searchBar {
-    [self cancelDebounce];
+    NSString *query = [self trimmedSearchBarText];
     [searchBar resignFirstResponder];
-    NSString *trimmed = [self trimmedSearchBarText];
-    if (trimmed.length == 0) {
+    if (query.length == 0) {
         [self resetToIdle];
         return;
     }
-    [self performSearchForQuery:trimmed];
+    [self performSearchForQuery:query];
 }
 
 - (void)themeChanged:(NSNotification *)note {
@@ -577,7 +615,6 @@ static void OTSearchEnableKeyboardDismissOnDrag(UIScrollView *scrollView) {
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    [self cancelDebounce];
     if (_state == OTSearchStateIdle) return;
     if (_state != OTSearchStateLoaded) return;
     if (indexPath.row >= (NSInteger)_results.count) return;

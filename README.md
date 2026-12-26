@@ -19,7 +19,7 @@
 https://checklist2012.github.io/cydia/
 ```
 
-В Releases также есть скомпилировнная .ipa
+В [Releases](https://github.com/checklist2012/chistocloud/releases) также есть скомпилировнная .ipa
 
 ## О приложении
 

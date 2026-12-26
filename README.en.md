@@ -8,7 +8,7 @@
 
 <p align="center">
   <strong>Just music, no extra visual noise.</strong><br>
-  A native client for soundcloak — a soundcloud front-end at <a href="https://maid.zone">maid.zone</a>.
+  A native iOS 5+ client for soundcloak — a soundcloud front-end at <a href="https://maid.zone">maid.zone</a>.
 </p>
 
 <p align="center"><a href="README.md">Русский</a> · <strong>English</strong></p>

@@ -1,3 +1,5 @@
+**Русский** | [English](README.en.md)
+
 <p align="center">
   <img src="art/icon.png" width="220" alt="chistocloud">
 </p>

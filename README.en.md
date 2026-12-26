@@ -1,9 +1,17 @@
+[Русский](README.md) | **English**
+
 <p align="center">
   <img src="art/icon.png" width="220" alt="chistocloud">
 </p>
 
 <h1 align="center">chistocloud</h1>
 
+<p align="center">
+  <strong>Just music, no extra visual noise.</strong><br>
+  A native music client for Soundcloak — a SoundCloud front-end at <a href="https://maid.zone">maid.zone</a>.
+</p>
+
+<p align="center"><a href="README.md">Русский</a> · <strong>English</strong></p>
 
 ## Install
 
@@ -12,6 +20,8 @@ Add this repository in **Cydia** → **Sources** → **Edit** → **Add**:
 ```text
 https://checklist2012.github.io/cydia/
 ```
+
+Or [open the source directly in Cydia](cydia://url/https://checklist2012.github.io/cydia/), then find **chistocloud** and tap **Install**. The package includes armv7 and arm64.
 
 ## About
 

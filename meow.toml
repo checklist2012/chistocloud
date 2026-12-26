@@ -71,10 +71,15 @@ cflags = ["-std=gnu99", "-fno-objc-arc", "-fblocks", "-Wno-unused-parameter"]
 
 
 
-[fat.signed-ipa-armv7]
-from = "app-armv7"
-output = "build/signed/armv7/chistocloud-ipa"
-entitlements = "app/entitlements-ipa.plist"
+[step.signed-ipa-armv7]
+needs = ["app-armv7"]
+run = [
+    ["mkdir", "-p", "build/signed/armv7"],
+    ["cp", "build/armv7/chistocloud", "build/signed/armv7/chistocloud-ipa"],
+    ["${MEOW_LDID}", "-Sapp/entitlements-ipa.plist", "build/signed/armv7/chistocloud-ipa"]
+]
+inputs = ["build/armv7/chistocloud", "app/entitlements-ipa.plist"]
+outputs = ["build/signed/armv7/chistocloud-ipa"]
 
 [verify.check-ipa-armv7]
 file = "build/signed/armv7/chistocloud-ipa"
@@ -107,10 +112,15 @@ to = ""
 
 
 
-[fat.signed-deb-armv7]
-from = "app-armv7"
-output = "build/signed/armv7/chistocloud-deb"
-entitlements = "app/entitlements.plist"
+[step.signed-deb-armv7]
+needs = ["app-armv7"]
+run = [
+    ["mkdir", "-p", "build/signed/armv7"],
+    ["cp", "build/armv7/chistocloud", "build/signed/armv7/chistocloud-deb"],
+    ["${MEOW_LDID}", "-Sapp/entitlements.plist", "build/signed/armv7/chistocloud-deb"]
+]
+inputs = ["build/armv7/chistocloud", "app/entitlements.plist"]
+outputs = ["build/signed/armv7/chistocloud-deb"]
 
 [verify.check-deb-armv7]
 file = "build/signed/armv7/chistocloud-deb"
@@ -166,10 +176,15 @@ cflags = ["-std=gnu99", "-fno-objc-arc", "-fblocks", "-Wno-unused-parameter"]
 
 
 
-[fat.signed-ipa-arm64]
-from = "app-arm64"
-output = "build/signed/arm64/chistocloud-ipa"
-entitlements = "app/entitlements-ipa.plist"
+[step.signed-ipa-arm64]
+needs = ["app-arm64"]
+run = [
+    ["mkdir", "-p", "build/signed/arm64"],
+    ["cp", "build/arm64/chistocloud", "build/signed/arm64/chistocloud-ipa"],
+    ["${MEOW_LDID}", "-Sapp/entitlements-ipa.plist", "build/signed/arm64/chistocloud-ipa"]
+]
+inputs = ["build/arm64/chistocloud", "app/entitlements-ipa.plist"]
+outputs = ["build/signed/arm64/chistocloud-ipa"]
 
 [verify.check-ipa-arm64]
 file = "build/signed/arm64/chistocloud-ipa"
@@ -202,10 +217,15 @@ to = ""
 
 
 
-[fat.signed-deb-arm64]
-from = "app-arm64"
-output = "build/signed/arm64/chistocloud-deb"
-entitlements = "app/entitlements.plist"
+[step.signed-deb-arm64]
+needs = ["app-arm64"]
+run = [
+    ["mkdir", "-p", "build/signed/arm64"],
+    ["cp", "build/arm64/chistocloud", "build/signed/arm64/chistocloud-deb"],
+    ["${MEOW_LDID}", "-Sapp/entitlements.plist", "build/signed/arm64/chistocloud-deb"]
+]
+inputs = ["build/arm64/chistocloud", "app/entitlements.plist"]
+outputs = ["build/signed/arm64/chistocloud-deb"]
 
 [verify.check-deb-arm64]
 file = "build/signed/arm64/chistocloud-deb"

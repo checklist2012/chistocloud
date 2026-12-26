@@ -39,7 +39,7 @@ find build/ios -type f \( -name '*.ipa' -o -name '*.deb' \) \
 # Автоматическая установка .deb на джейлбрейкнутое устройство по SSH.
 # Пароль не пишется в файлы и не передаётся в аргументах процессов:
 # задайте OVERTONE_SSH_PASS в окружении или в local/build.env.
-OVERTONE_AUTO_INSTALL="${OVERTONE_AUTO_INSTALL:-1}"
+OVERTONE_AUTO_INSTALL="${OVERTONE_AUTO_INSTALL:-0}"
 OVERTONE_DEVICE="${OVERTONE_DEVICE:-root@127.0.0.1}"
 # По умолчанию берём порт уже запущенного iproxy (обычно 2222),
 # иначе 2222. Можно переопределить OVERTONE_SSH_PORT в окружении.
@@ -54,7 +54,7 @@ OVERTONE_SSH_PASS="${OVERTONE_SSH_PASS:-}"
 
 if [ "$OVERTONE_AUTO_INSTALL" = 1 ] || [ "$OVERTONE_AUTO_INSTALL" = yes ]; then
     version=$(sed -n 's/^Version: //p' packaging/DEBIAN/control)
-    deb="build/ios/chistocloud-v${version}.deb"
+    deb="build/ios/chistocloud-v${version}-${OVERTONE_INSTALL_ARCH:-arm64}.deb"
     if [ -z "$version" ] || [ ! -f "$deb" ]; then
         echo "ERROR: expected package not found: $deb" >&2
         exit 1

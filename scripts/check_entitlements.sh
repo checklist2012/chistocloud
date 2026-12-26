@@ -13,8 +13,8 @@ if sys.argv[1] == "deb":
 
 # ldid emits one plist per architecture
 documents = sys.stdin.buffer.read().strip().split(b"</plist>")
-if len(documents) != 3 or documents[-1]:
-    sys.exit("expected two signed slices")
+if len(documents) != 2 or documents[-1]:
+    sys.exit("expected exactly one signed slice")
 for document in documents[:-1]:
     if plistlib.loads(document.strip() + b"</plist>") != expected:
         sys.exit("unexpected " + sys.argv[1] + " entitlements")

@@ -1,17 +1,8 @@
-MEOW ?= meow
-
 .PHONY: all test deb ipa clean
-
-all: deb ipa
-
+all:
+	OVERTONE_AUTO_INSTALL=0 bash build.sh
 test:
 	$(MAKE) -C tests test
-
-deb:
-	$(MEOW) build deb-armv7 deb-arm64
-
-ipa:
-	$(MEOW) build ipa-armv7 ipa-arm64
-
+deb ipa: all
 clean:
-	$(MEOW) clean
+	rm -rf build

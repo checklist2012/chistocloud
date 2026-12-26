@@ -8,7 +8,7 @@
 
 <p align="center">
   <strong>Just music, no extra visual noise.</strong><br>
-  A native music client for soundcloak — a soundcloud front-end at <a href="https://maid.zone">maid.zone</a>.
+  A native client for soundcloak — a soundcloud front-end at <a href="https://maid.zone">maid.zone</a>.
 </p>
 
 <p align="center"><a href="README.md">Русский</a> · <strong>English</strong></p>
@@ -25,7 +25,7 @@ Or [open the source directly in Cydia](cydia://url/https://checklist2012.github.
 
 ## About
 
-**chistocloud** is a soundcloak player for legacy iPhone and iPad, written in Objective-C and C. It targets **iOS 5, 6** (armv7) and **iOS 7, 8, 9** (armv7 and arm64).
+**chistocloud** is a soundcloak client for legacy iPhone and iPad, written in Objective-C and C. It targets **iOS 5, 6** (armv7) and **iOS 7, 8, 9** (armv7 and arm64).
 
 Playback, track and playlist search, queue, repeat and an offline library work in guest mode, without registration. The interface is available in Russian and English: switch the language in the app settings.
 

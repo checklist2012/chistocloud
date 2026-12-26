@@ -1,7 +1,7 @@
 # Chistocloud build graph, run by meow. Host tests live in tests/Makefile.
 # requires OVERTONE_SDK_V7, OVERTONE_OPENSSL_V7 and OVERTONE_OPENSSL_V64; OVERTONE_SDK_V64 defaults to meow's arm64 sdk
 
-default = ["ipa-sha256", "deb-sha256"]
+default = ["ipa-armv7", "ipa-arm64", "deb-armv7", "deb-arm64"]
 
 [vars]
 TC = "${OVERTONE_TC:-${MEOW_TC}}"
@@ -35,33 +35,6 @@ cflags = ["-std=c99", "-O2", "-g", "-Wall", "-Wextra", "-Werror", "-Wshadow", "-
 [[target.core.src]]
 files = ["core/*.c"]
 
-[target.app]
-slices = ["armv7", "arm64"]
-objects_from = ["core"]
-output = "build/${slice}/chistocloud"
-cflags = ["-std=gnu99", "-fno-objc-arc", "-fblocks", "-Oz", "-g", "-Wall", "-Wextra", "-Werror",
-          "-Wno-unused-parameter", "-Wno-error=deprecated-declarations", "-include", "app/OTCompat.h",
-          "-Iapp", "-Icore", "-I${SSL}/include"]
-ldflags = ["--ld-path=${OVERTONE_LD}", "-Wl,-ld_classic", "-mlinker-version=253", "${SSL}/lib/libssl.a", "${SSL}/lib/libcrypto.a", "-lz",
-           "-framework", "UIKit", "-framework", "Foundation", "-framework", "CoreGraphics",
-           "-framework", "QuartzCore", "-framework", "CoreText", "-framework", "ImageIO",
-           "-framework", "CFNetwork", "-framework", "Security", "-framework", "AudioToolbox",
-           "-framework", "MediaPlayer", "-framework", "AVFoundation", "-framework", "CoreMedia", "-framework", "SystemConfiguration",
-           "-Wl,-dead_strip", "-Wl,-S", "-Wl,-x"]
-[[target.app.src]]
-files = ["app/*.m"]
-cflags = ["-std=gnu99", "-fno-objc-arc", "-fblocks", "-Wno-unused-parameter"]
-
-[fat.app-ipa]
-from = "app"
-output = "build/fat/chistocloud-ipa"
-entitlements = "app/entitlements-ipa.plist"
-
-[fat.app-deb]
-from = "app"
-output = "build/fat/chistocloud"
-entitlements = "app/entitlements.plist"
-
 [glyphs.controls]
 src = ["art/glyphs/back.svg", "art/glyphs/check.svg", "art/glyphs/next.svg", "art/glyphs/overflow.svg", "art/glyphs/pause.svg", "art/glyphs/play.svg", "art/glyphs/plus.svg", "art/glyphs/previous.svg", "art/glyphs/refresh.svg", "art/glyphs/search.svg", "art/glyphs/shuffle.svg"]
 out = "app/icons"
@@ -79,84 +52,192 @@ run = [["bash", "scripts/stage_bundle.sh"]]
 inputs = ["app/icons/*", "app/launch/*", "app/*.strings", "resources/cacert.pem", "resources/licenses/*", "resources/text/*", "scripts/stage_bundle.sh"]
 stamp = "build/stamps/stage"
 
-[step.app-bundle]
-run = [["bash", "scripts/stage_app.sh"]]
-inputs = ["scripts/stage_app.sh", "Info.plist", "build/fat/chistocloud", "build/stamps/stage"]
-outputs = ["build/chistocloud.app/chistocloud"]
-needs = ["stage", "app-deb"]
+[target.app-armv7]
+slices = ["armv7"]
+objects_from = ["core"]
+output = "build/${slice}/chistocloud"
+cflags = ["-std=gnu99", "-fno-objc-arc", "-fblocks", "-Oz", "-g", "-Wall", "-Wextra", "-Werror",
+          "-Wno-unused-parameter", "-Wno-error=deprecated-declarations", "-include", "app/OTCompat.h",
+          "-Iapp", "-Icore", "-I${SSL}/include"]
+ldflags = ["--ld-path=${OVERTONE_LD}", "-Wl,-ld_classic", "-mlinker-version=253", "${SSL}/lib/libssl.a", "${SSL}/lib/libcrypto.a", "-lz",
+           "-framework", "UIKit", "-framework", "Foundation", "-framework", "CoreGraphics",
+           "-framework", "QuartzCore", "-framework", "CoreText", "-framework", "ImageIO",
+           "-framework", "CFNetwork", "-framework", "Security", "-framework", "AudioToolbox",
+           "-framework", "MediaPlayer", "-framework", "AVFoundation", "-framework", "CoreMedia", "-framework", "SystemConfiguration",
+           "-Wl,-dead_strip", "-Wl,-S", "-Wl,-x"]
+[[target.app-armv7.src]]
+files = ["app/*.m"]
+cflags = ["-std=gnu99", "-fno-objc-arc", "-fblocks", "-Wno-unused-parameter"]
 
-[verify.check-ipa]
-file = "build/fat/chistocloud-ipa"
-slices = ["armv7", "arm64"]
-min_ios = "9.0"
+
+
+[fat.signed-ipa-armv7]
+from = "app-armv7"
+output = "build/signed/armv7/chistocloud-ipa"
+entitlements = "app/entitlements-ipa.plist"
+
+[verify.check-ipa-armv7]
+file = "build/signed/armv7/chistocloud-ipa"
+slices = ["armv7"]
+min_ios = "5.0"
 signed = true
 allow_dylibs = ["/usr/lib/", "/System/Library/Frameworks/"]
-needs = ["app-ipa"]
+needs = ["signed-ipa-armv7"]
 
-[verify.check-deb]
-file = "build/fat/chistocloud"
-slices = ["armv7", "arm64"]
-min_ios = "9.0"
-signed = true
-allow_dylibs = ["/usr/lib/", "/System/Library/Frameworks/"]
-needs = ["app-deb"]
+[step.entitlements-ipa-armv7]
+run = [["bash", "scripts/check_entitlements.sh", "${MEOW_LDID}", "build/signed/armv7/chistocloud-ipa", "ipa"]]
+inputs = ["Info-armv7.plist", "scripts/check_entitlements.sh", "build/signed/armv7/chistocloud-ipa"]
+stamp = "build/stamps/entitlements-ipa-armv7"
+needs = ["signed-ipa-armv7"]
 
-[step.check-ipa-entitlements]
-run = [["bash", "scripts/check_entitlements.sh", "${MEOW_LDID}", "build/fat/chistocloud-ipa", "ipa"]]
-inputs = ["Info.plist", "scripts/check_entitlements.sh", "build/fat/chistocloud-ipa"]
-stamp = "build/stamps/ipa-entitlements"
-needs = ["app-ipa"]
-
-[step.check-deb-entitlements]
-run = [["bash", "scripts/check_entitlements.sh", "${MEOW_LDID}", "build/fat/chistocloud", "deb"]]
-inputs = ["Info.plist", "scripts/check_entitlements.sh", "build/fat/chistocloud"]
-stamp = "build/stamps/deb-entitlements"
-needs = ["app-deb"]
-
-[ipa.ipa]
-output = "build/ios/chistocloud-v${field:packaging/DEBIAN/control:Version}.ipa"
+[ipa.ipa-armv7]
+output = "build/ios/chistocloud-v1.16.1-armv7.ipa"
 prefix = "Payload/chistocloud.app"
-needs = ["stage", "check-ipa", "check-ipa-entitlements"]
-[[ipa.ipa.file]]
-from = "build/fat/chistocloud-ipa"
+needs = ["stage", "check-ipa-armv7", "entitlements-ipa-armv7"]
+[[ipa.ipa-armv7.file]]
+from = "build/signed/armv7/chistocloud-ipa"
 to = "chistocloud"
 mode = "755"
-[[ipa.ipa.file]]
-from = "Info.plist"
+[[ipa.ipa-armv7.file]]
+from = "Info-armv7.plist"
 to = "Info.plist"
-[[ipa.ipa.tree]]
+[[ipa.ipa-armv7.tree]]
 from = "build/stage/chistocloud.app"
 to = ""
 
-[deb.deb]
-output = "build/ios/chistocloud-v${field:packaging/DEBIAN/control:Version}.deb"
-control = "packaging/DEBIAN/control"
+
+
+[fat.signed-deb-armv7]
+from = "app-armv7"
+output = "build/signed/armv7/chistocloud-deb"
+entitlements = "app/entitlements.plist"
+
+[verify.check-deb-armv7]
+file = "build/signed/armv7/chistocloud-deb"
+slices = ["armv7"]
+min_ios = "5.0"
+signed = true
+allow_dylibs = ["/usr/lib/", "/System/Library/Frameworks/"]
+needs = ["signed-deb-armv7"]
+
+[step.entitlements-deb-armv7]
+run = [["bash", "scripts/check_entitlements.sh", "${MEOW_LDID}", "build/signed/armv7/chistocloud-deb", "deb"]]
+inputs = ["Info-armv7.plist", "scripts/check_entitlements.sh", "build/signed/armv7/chistocloud-deb"]
+stamp = "build/stamps/entitlements-deb-armv7"
+needs = ["signed-deb-armv7"]
+
+[deb.deb-armv7]
+output = "build/ios/chistocloud-v1.16.1-armv7.deb"
+control = "packaging/DEBIAN/control-armv7"
 scripts = { postinst = "packaging/DEBIAN/postinst", postrm = "packaging/DEBIAN/postrm" }
 prefix = "var/jb"
-needs = ["stage", "check-deb", "check-deb-entitlements"]
+needs = ["stage", "check-deb-armv7", "entitlements-deb-armv7"]
 require = ["var/jb/Applications/chistocloud.app/chistocloud", "var/jb/Applications/chistocloud.app/Info.plist"]
 require_exec = ["var/jb/Applications/chistocloud.app/chistocloud", "DEBIAN/postinst", "DEBIAN/postrm"]
 forbid_setuid = true
-[[deb.deb.file]]
-from = "build/fat/chistocloud"
+[[deb.deb-armv7.file]]
+from = "build/signed/armv7/chistocloud-deb"
 to = "Applications/chistocloud.app/chistocloud"
 mode = "755"
-[[deb.deb.file]]
-from = "Info.plist"
+[[deb.deb-armv7.file]]
+from = "Info-armv7.plist"
 to = "Applications/chistocloud.app/Info.plist"
-[[deb.deb.tree]]
+[[deb.deb-armv7.tree]]
 from = "build/stage/chistocloud.app"
 to = "Applications/chistocloud.app"
 
-[step.ipa-sha256]
-run = [["bash", "scripts/ipa_sha256.sh", "build/ios/chistocloud-v${field:packaging/DEBIAN/control:Version}.ipa"]]
-needs = ["ipa"]
-inputs = ["build/ios/chistocloud-v${field:packaging/DEBIAN/control:Version}.ipa", "scripts/ipa_sha256.sh"]
-outputs = ["build/ios/chistocloud-v${field:packaging/DEBIAN/control:Version}.ipa.sha256"]
+
+[target.app-arm64]
+slices = ["arm64"]
+objects_from = ["core"]
+output = "build/${slice}/chistocloud"
+cflags = ["-std=gnu99", "-fno-objc-arc", "-fblocks", "-Oz", "-g", "-Wall", "-Wextra", "-Werror",
+          "-Wno-unused-parameter", "-Wno-error=deprecated-declarations", "-include", "app/OTCompat.h",
+          "-Iapp", "-Icore", "-I${SSL}/include"]
+ldflags = ["--ld-path=${OVERTONE_LD}", "-Wl,-ld_classic", "-mlinker-version=253", "${SSL}/lib/libssl.a", "${SSL}/lib/libcrypto.a", "-lz",
+           "-framework", "UIKit", "-framework", "Foundation", "-framework", "CoreGraphics",
+           "-framework", "QuartzCore", "-framework", "CoreText", "-framework", "ImageIO",
+           "-framework", "CFNetwork", "-framework", "Security", "-framework", "AudioToolbox",
+           "-framework", "MediaPlayer", "-framework", "AVFoundation", "-framework", "CoreMedia", "-framework", "SystemConfiguration",
+           "-Wl,-dead_strip", "-Wl,-S", "-Wl,-x"]
+[[target.app-arm64.src]]
+files = ["app/*.m"]
+cflags = ["-std=gnu99", "-fno-objc-arc", "-fblocks", "-Wno-unused-parameter"]
 
 
-[step.deb-sha256]
-run = [["bash", "scripts/ipa_sha256.sh", "build/ios/chistocloud-v${field:packaging/DEBIAN/control:Version}.deb"]]
-needs = ["deb"]
-inputs = ["build/ios/chistocloud-v${field:packaging/DEBIAN/control:Version}.deb", "scripts/ipa_sha256.sh"]
-outputs = ["build/ios/chistocloud-v${field:packaging/DEBIAN/control:Version}.deb.sha256"]
+
+[fat.signed-ipa-arm64]
+from = "app-arm64"
+output = "build/signed/arm64/chistocloud-ipa"
+entitlements = "app/entitlements-ipa.plist"
+
+[verify.check-ipa-arm64]
+file = "build/signed/arm64/chistocloud-ipa"
+slices = ["arm64"]
+min_ios = "9.0"
+signed = true
+allow_dylibs = ["/usr/lib/", "/System/Library/Frameworks/"]
+needs = ["signed-ipa-arm64"]
+
+[step.entitlements-ipa-arm64]
+run = [["bash", "scripts/check_entitlements.sh", "${MEOW_LDID}", "build/signed/arm64/chistocloud-ipa", "ipa"]]
+inputs = ["Info-arm64.plist", "scripts/check_entitlements.sh", "build/signed/arm64/chistocloud-ipa"]
+stamp = "build/stamps/entitlements-ipa-arm64"
+needs = ["signed-ipa-arm64"]
+
+[ipa.ipa-arm64]
+output = "build/ios/chistocloud-v1.16.1-arm64.ipa"
+prefix = "Payload/chistocloud.app"
+needs = ["stage", "check-ipa-arm64", "entitlements-ipa-arm64"]
+[[ipa.ipa-arm64.file]]
+from = "build/signed/arm64/chistocloud-ipa"
+to = "chistocloud"
+mode = "755"
+[[ipa.ipa-arm64.file]]
+from = "Info-arm64.plist"
+to = "Info.plist"
+[[ipa.ipa-arm64.tree]]
+from = "build/stage/chistocloud.app"
+to = ""
+
+
+
+[fat.signed-deb-arm64]
+from = "app-arm64"
+output = "build/signed/arm64/chistocloud-deb"
+entitlements = "app/entitlements.plist"
+
+[verify.check-deb-arm64]
+file = "build/signed/arm64/chistocloud-deb"
+slices = ["arm64"]
+min_ios = "9.0"
+signed = true
+allow_dylibs = ["/usr/lib/", "/System/Library/Frameworks/"]
+needs = ["signed-deb-arm64"]
+
+[step.entitlements-deb-arm64]
+run = [["bash", "scripts/check_entitlements.sh", "${MEOW_LDID}", "build/signed/arm64/chistocloud-deb", "deb"]]
+inputs = ["Info-arm64.plist", "scripts/check_entitlements.sh", "build/signed/arm64/chistocloud-deb"]
+stamp = "build/stamps/entitlements-deb-arm64"
+needs = ["signed-deb-arm64"]
+
+[deb.deb-arm64]
+output = "build/ios/chistocloud-v1.16.1-arm64.deb"
+control = "packaging/DEBIAN/control-arm64"
+scripts = { postinst = "packaging/DEBIAN/postinst", postrm = "packaging/DEBIAN/postrm" }
+prefix = "var/jb"
+needs = ["stage", "check-deb-arm64", "entitlements-deb-arm64"]
+require = ["var/jb/Applications/chistocloud.app/chistocloud", "var/jb/Applications/chistocloud.app/Info.plist"]
+require_exec = ["var/jb/Applications/chistocloud.app/chistocloud", "DEBIAN/postinst", "DEBIAN/postrm"]
+forbid_setuid = true
+[[deb.deb-arm64.file]]
+from = "build/signed/arm64/chistocloud-deb"
+to = "Applications/chistocloud.app/chistocloud"
+mode = "755"
+[[deb.deb-arm64.file]]
+from = "Info-arm64.plist"
+to = "Applications/chistocloud.app/Info.plist"
+[[deb.deb-arm64.tree]]
+from = "build/stage/chistocloud.app"
+to = "Applications/chistocloud.app"
+

@@ -1,0 +1,13 @@
+Package: ru.checklist2012.chistocloud
+Name: chistocloud (arm64)
+Version: 1.16.1
+Architecture: all
+Description: Soundcloak client for jailbroken iOS 9.0+ (arm64)
+Maintainer: sqmrak
+Author: sqmrak, checklist2012
+Section: Multimedia
+Priority: optional
+License: GPL-3.0-only
+Depends: firmware (>= 9.0)
+Conflicts: ru.checklist2012.chistocloud.armv7
+Replaces: ru.checklist2012.chistocloud.armv7

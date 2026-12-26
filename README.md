@@ -19,7 +19,7 @@
 https://checklist2012.github.io/cydia/
 ```
 
-Затем найдите **chistocloud** и нажмите «Install». Пакет содержит armv7 и arm64.
+Или [открыть источник прямо в Cydia](cydia://url/https://checklist2012.github.io/cydia/), затем найти **chistocloud** и нажать «Install». Пакет содержит armv7 и arm64.
 
 ## О приложении
 

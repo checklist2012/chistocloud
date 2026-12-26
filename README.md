@@ -19,6 +19,8 @@
 https://checklist2012.github.io/cydia/
 ```
 
+Также - в releases есть .ipa
+
 ## О приложении
 
 **chistocloud** — клиент soundcloak для старых iPhone и iPad на Objective-C и C. Рассчитан на **iOS 5, 6** (armv7) и **iOS 7, 8, 9** (armv7 и arm64).

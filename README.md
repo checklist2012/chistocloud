@@ -19,7 +19,7 @@
 https://checklist2012.github.io/cydia/
 ```
 
-Также - в releases есть .ipa
+Альтернатива: .ipa в Releases
 
 ## О приложении
 

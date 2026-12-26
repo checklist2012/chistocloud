@@ -5,32 +5,56 @@
 <h1 align="center">chistocloud</h1>
 
 <p align="center">
-  <strong>A native music client for Soundcloak — a SoundCloud front-end at <a href="https://maid.zone">maid.zone</a>.</strong><br>
-  Runs on iPhone and iPad with iOS 5 and later, in guest mode without an account.
+  <strong>Just music, no extra visual noise.</strong><br>
+  A native music client for Soundcloak — a SoundCloud front-end at <a href="https://maid.zone">maid.zone</a>.
 </p>
 
 <p align="center"><a href="README.md">Русский</a> · <strong>English</strong></p>
 
+## Install
+
+Add this repository in **Cydia** → **Sources** → **Edit** → **Add**:
+
+```text
+https://checklist2012.github.io/cydia/
+```
+
+Then find **chistocloud** and tap **Install**. The package includes armv7 and arm64.
+
 ## About
 
-**chistocloud** is a native player for legacy iPhone and iPad, written in Objective-C and C. It targets **iOS 5, 6** (armv7 devices) and **iOS 7, 8, 9** (armv7 and arm64); the universal package includes both architectures.
+**chistocloud** is a native player for legacy iPhone and iPad, written in Objective-C and C. It targets **iOS 5, 6** (armv7) and **iOS 7, 8, 9** (armv7 and arm64).
 
-Music comes through Soundcloak, which provides the SoundCloud catalog. Playback, track and playlist search, queue, repeat and an offline library work in guest mode, without registration.
-
-The interface is available in Russian and English: switch the language in the app settings.
+Music comes through Soundcloak. Playback, track and playlist search, queue, repeat and an offline library work in guest mode, without registration. The interface is available in Russian and English: switch the language in the app settings.
 
 Based on Overtone by [@sqmrakdev](https://github.com/sqmrak).
 
-## Build
+## Screenshots
 
-Universal **armv7 + arm64** build via [meow](https://github.com/sqmrak/meow) produces `chistocloud-v*.ipa` and `chistocloud-v*.deb`:
+<table>
+  <tr>
+    <td width="50%"><img src="screenshots/01-search.png" width="260" alt="Search"><br><sub>Search: tracks, people and playlists</sub></td>
+    <td width="50%"><img src="screenshots/02-player.png" width="260" alt="Player"><br><sub>Player: progress, seeking, controls and queue</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="screenshots/03-offline-saved.png" width="260" alt="Saved offline"><br><sub>Track saved to the offline library</sub></td>
+    <td width="50%"><img src="screenshots/04-downloads.png" width="260" alt="Downloads"><br><sub>Downloads in the Library</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="screenshots/05-settings.png" width="260" alt="Settings"><br><sub>Settings: language, Soundcloak instance, last download result</sub></td>
+  </tr>
+</table>
+
+## Build from source
+
+Universal **armv7 + arm64** build via [meow](https://github.com/sqmrak/meow):
 
 ```sh
 OVERTONE_AUTO_INSTALL=0 ./build.sh          # build packages
 OVERTONE_SSH_PASS=alpine ./build.sh          # build and install .deb over SSH
 ```
 
-Ready packages: [Releases](https://github.com/checklist2012/chistocloud/releases/latest). Host C tests: `make -C tests test`.
+Host C tests: `make -C tests test`.
 
 ## Credits
 

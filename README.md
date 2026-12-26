@@ -11,6 +11,8 @@
   Нативный iOS5+ клиент soundcloak — альтернативного интерфейса soundcloud на <a href="https://maid.zone">maid.zone</a>.
 </p>
 
+Основано на **Overtone** от [sqmrak](https://github.com/sqmrak).
+
 <!-- chisto-gallery:start -->
 ## Скриншоты
 

@@ -13,6 +13,8 @@
 
 <p align="center"><a href="README.md">Русский</a> · <strong>English</strong></p>
 
+Based on **Overtone** by [sqmrak](https://github.com/sqmrak).
+
 <!-- chisto-gallery:start -->
 ## Screenshots
 

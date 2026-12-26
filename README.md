@@ -6,6 +6,10 @@
 
 <h1 align="center">chistocloud</h1>
 
+<p align="center">
+  <strong>Только музыка, без лишнего визуального шума.</strong><br>
+  Нативный музыкальный клиент для Soundcloak — альтернативного интерфейса SoundCloud на <a href="https://maid.zone">maid.zone</a>.
+</p>
 
 ## Установка
 

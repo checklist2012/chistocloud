@@ -1,0 +1,85 @@
+Overtone SoundCloud asset notice
+
+The launch images, glyph masks and loading frames are derived from
+artwork in the SoundCloud Android app's resources. They are SoundCloud app artwork and are
+not licensed for redistribution. They are included only for the user's own build of Overtone.
+SoundCloud, the cloud mark, and the SoundCloud wordmark are trademarks or copyrighted works
+of SoundCloud Global Limited & Co. KG or SoundCloud Limited. This project is not affiliated
+with or endorsed by SoundCloud.
+
+scripts/extract_assets.py reads the decoded apk drawables, copies the ones it uses to
+art/soundcloud/icons, and renders every mask at 1x, 2x, and 3x. The white loading animation
+comes from res/raw-night/loading_animation.json and is copied to
+art/soundcloud/loading_animation.json. The frames under app/anim are rendered from that file.
+The black res/raw/loading_animation.json is not included.
+
+Glyph source map
+
+home              ic_actions_navigation_home
+home-on           ic_actions_navigation_home_active
+search            ic_actions_search
+search-on         ic_actions_navigation_search_active
+library           ic_actions_navigation_library
+library-on        ic_actions_navigation_library_active
+more              ic_more
+settings          ic_actions_cog
+player-play       ic_playback_play
+player-pause      ic_playback_pause_with_state
+player-next       ic_playback_next
+player-previous   ic_playback_previous
+player-queue      ic_actions_playlist_playqueue_light
+play              ic_actions_playback_play_light
+pause             ic_actions_playback_pause_light
+next              ic_actions_playback_next_light
+previous          ic_actions_playback_previous_light
+heart             ic_actions_heart
+heart-on          ic_actions_heart_active
+repost            ic_actions_repost
+repost-on         ic_actions_repost_active
+comment           ic_actions_comment
+share             ic_actions_share
+download          ic_actions_download_initial
+downloaded        ic_actions_downloaded
+shuffle           ic_actions_shuffle
+repeat            ic_actions_repeat
+repeat-one        ic_actions_repeat_once_active
+queue             ic_actions_playlist_queue
+overflow          ic_actions_overflow_vertical
+user              ic_actions_user
+user-on           ic_actions_user_following_active
+check             ic_actions_check_active
+close             ic_actions_close
+plus              ic_actions_plus
+chevron-right     ic_actions_chevron_right
+chevron-down      ic_actions_chevron_down
+back              ic_actions_back_primary
+mail              ic_actions_email
+link              ic_actions_link
+glob              ic_labels_distribution_globe
+lock              ic_actions_lock_closed
+headphones        top_listeners_empty_headphones
+wave              ic_actions_station
+logo-cloud        ic_logo_cloud
+logo-soundcloud   ic_logo_soundcloud
+
+Aliases and choices
+
+wave is an alias: the decoded resources contain no waveform drawable, so wave uses the
+station glyph (a dot with broadcast waves). Replace it if the app needs a real waveform mark.
+
+user-on uses ic_actions_user_following_active, the activated drawable in user_selector. That
+glyph includes the follow check. user is the unmodified user glyph.
+
+check uses ic_actions_check_active, the plain check. ic_actions_checkmark is the circled
+check and is not used.
+
+play, pause, next, and previous use the 24 dp light player glyphs. search-on is an extra pair
+from bottom_tab_selector_search. repeat-one uses the active repeat once glyph.
+
+The generated app icons and art/overtone-preview.png come from the user-provided
+art/overtone-master.png, not from SoundCloud.
+
+The loading frames were rendered on the host with rlottie from
+ios/exteria/third_party/rlottie (LGPL 2.1) and tools/rlottie_render.cpp. rlottie is not linked
+into the app. Its license is in resources/licenses/rlottie-COPYING and
+resources/licenses/rlottie-COPYING.LGPL.

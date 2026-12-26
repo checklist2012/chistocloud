@@ -1,0 +1,110 @@
+
+"Open Yozora?" = "Open Yozora?";
+"Open Yozora" = "Open Yozora";
+"In-app browser" = "In-app browser";
+"Could not open Yozora" = "Could not open Yozora";
+"Liked tracks" = "Liked tracks";
+"Search %lu tracks" = "Search %lu tracks";
+"Now Playing" = "Now Playing";
+"Sort by title" = "Sort by title";
+"More of what you like" = "More of what you like";
+"Could not load recommendations" = "Could not load recommendations";
+"No recommendations yet" = "No recommendations yet";
+"Loading recommendations..." = "Loading recommendations...";
+"Your uploads" = "Your uploads";
+"See All" = "See All";
+"Recently played" = "Recently played";
+"Listening history" = "Listening history";
+"Could not load this section" = "Could not load this section";
+"Nothing here yet" = "Nothing here yet";
+"Albums" = "Albums";
+"Loading..." = "Loading...";
+"Shuffle" = "Shuffle";
+"Play" = "Play";
+"Pause" = "Pause";
+"Track details" = "Track details";
+"Preview" = "Preview";
+"Open in SoundCloud" = "Open in SoundCloud";
+"Could not open SoundCloud" = "Could not open SoundCloud";
+"Stations" = "Stations";
+"Theme" = "Theme";
+"Light" = "Light";
+"Dark" = "Dark";
+"Comments are disabled for this track." = "Comments are disabled for this track.";
+"SoundCloud refused this comment (403). Reopen the editor to see your draft." = "SoundCloud refused this comment (403). Reopen the editor to see your draft.";
+"QR code" = "QR code";
+"Scan this QR code with a phone camera to listen to the track." = "Scan this QR code with a phone camera to listen to the track.";
+"Add a comment..." = "Add a comment...";
+"Behind this track" = "Behind this track";
+"Show more" = "Show more";
+"Show less" = "Show less";
+"Sort" = "Sort";
+"Sort by" = "Sort by";
+"Newest" = "Newest";
+"Oldest" = "Oldest";
+"Track time" = "Track time";
+"Comment at" = "Comment at";
+"Reply" = "Reply";
+"Classic themes require iOS 5 to 10." = "Classic themes require iOS 5 to 10.";
+"Color" = "Color";
+"Classic" = "Classic";
+"Modern" = "Modern";
+
+"Download" = "Download";
+"Downloading…" = "Downloading…";
+"Downloads" = "Downloads";
+"Remove download" = "Remove download";
+"Remove" = "Remove";
+"Saved to Downloads" = "Saved to Downloads";
+"Download unavailable." = "Download unavailable.";
+"Download failed." = "Download failed.";
+"Unsupported audio file." = "Unsupported audio file.";
+"The file exceeds 256 MB." = "The file exceeds 256 MB.";
+"Could not save download." = "Could not save download.";
+"Could not read downloads." = "Could not read downloads.";
+"A download is already running." = "A download is already running.";
+
+"Saved" = "Saved";
+"No public download link supplied." = "No public download link supplied.";
+
+"Play next" = "Play next";
+"Add to queue" = "Add to queue";
+"Go to artist" = "Go to artist";
+"This track is not available for download." = "This track is not available for download.";
+"Could not check download availability." = "Could not check download availability.";
+"Soundcloak instance changed." = "Soundcloak instance changed.";
+"Could not remove download." = "Could not remove download.";
+
+"Incomplete audio file or preview." = "Incomplete audio file or preview.";
+
+"Downloaded playlists" = "Downloaded playlists";
+"%lu of %ld offline" = "%lu of %ld offline";
+"%lu of %ld loaded" = "%lu of %ld loaded";
+"%lu of %lu tracks saved in Library." = "%lu of %lu tracks saved in Library.";
+"Playlist partially downloaded" = "Playlist partially downloaded";
+"\"%@\" - available offline in library!" = "\"%@\" - available offline in library!";
+"This track has restricted access." = "This track has restricted access.";
+"Offline download is unavailable for this track." = "Offline download is unavailable for this track.";
+
+"Last download result" = "Last download result";
+"Tap to view or copy" = "Tap to view or copy";
+"No download result yet." = "No download result yet.";
+"Download completed." = "Download completed.";
+"This track is not public." = "This track is not public.";
+"The download quota is exhausted." = "The download quota is exhausted.";
+"TLS certificate verification failed." = "TLS certificate verification failed.";
+"The download redirect was rejected." = "The download redirect was rejected.";
+"Network transfer failed." = "Network transfer failed.";
+"The download server denied access." = "The download server denied access.";
+"The download file is unavailable." = "The download file is unavailable.";
+"The download server returned an error." = "The download server returned an error.";
+"Copy" = "Copy";
+
+"The artist has not enabled downloads for this track." = "The artist has not enabled downloads for this track.";
+
+"Some tracks could not be downloaded." = "Some tracks could not be downloaded.";
+
+
+"Repeat one" = "Repeat one";
+"Repeat all" = "Repeat all";
+"Repeat off" = "Repeat off";

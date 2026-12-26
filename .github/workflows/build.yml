@@ -1,0 +1,51 @@
+name: Universal iOS packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      ssl_v7_url:
+        description: URL to a tar.gz with armv7 static OpenSSL (include/ + lib/libssl.a libcrypto.a)
+        required: false
+      ssl_v64_url:
+        description: URL to a tar.gz with arm64 static OpenSSL (include/ + lib/libssl.a libcrypto.a)
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  packages:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install meow and iOS toolchain/SDKs
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/sqmrak/meow/main/install.sh -o /tmp/meow-install.sh
+          bash /tmp/meow-install.sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          meow setup toolchain headers sdks
+          meow sdk 6.1
+          meow sdk 16.5
+          meow doctor
+      - name: Prepare static OpenSSL for both slices
+        if: inputs.ssl_v7_url != '' && inputs.ssl_v64_url != ''
+        run: |
+          mkdir -p "$RUNNER_TEMP/ssl-v7" "$RUNNER_TEMP/ssl-v64"
+          curl -fsSL "${{ inputs.ssl_v7_url }}" -o "$RUNNER_TEMP/v7.tar.gz"
+          curl -fsSL "${{ inputs.ssl_v64_url }}" -o "$RUNNER_TEMP/v64.tar.gz"
+          tar -xzf "$RUNNER_TEMP/v7.tar.gz" -C "$RUNNER_TEMP/ssl-v7"
+          tar -xzf "$RUNNER_TEMP/v64.tar.gz" -C "$RUNNER_TEMP/ssl-v64"
+          echo "OVERTONE_OPENSSL_V7=$RUNNER_TEMP/ssl-v7" >> "$GITHUB_ENV"
+          echo "OVERTONE_OPENSSL_V64=$RUNNER_TEMP/ssl-v64" >> "$GITHUB_ENV"
+      - name: Build universal chistocloud IPA and DEB (armv7 + arm64)
+        if: inputs.ssl_v7_url != '' && inputs.ssl_v64_url != ''
+        env:
+          OVERTONE_AUTO_INSTALL: '0'
+        run: ./build.sh
+      - uses: actions/upload-artifact@v4
+        if: inputs.ssl_v7_url != '' && inputs.ssl_v64_url != ''
+        with:
+          name: chistocloud-universal
+          path: build/ios/chistocloud-v*
+          if-no-files-found: error

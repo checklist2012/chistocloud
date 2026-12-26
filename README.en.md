@@ -13,6 +13,33 @@
 
 <p align="center"><a href="README.md">Русский</a> · <strong>English</strong></p>
 
+<!-- chisto-gallery:start -->
+## Screenshots
+
+<table align="center">
+  <tr>
+    <td align="center" width="50%">
+      <a href="art/screenshots/IMG_0045.PNG"><img src="art/screenshots/IMG_0045.PNG" width="260" alt="Search"></a><br>
+      <strong>Search</strong>
+    </td>
+    <td align="center" width="50%">
+      <a href="art/screenshots/IMG_0046.PNG"><img src="art/screenshots/IMG_0046.PNG" width="260" alt="Track actions"></a><br>
+      <strong>Track actions</strong>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <a href="art/screenshots/IMG_0047.PNG"><img src="art/screenshots/IMG_0047.PNG" width="260" alt="Downloads"></a><br>
+      <strong>Downloads</strong>
+    </td>
+    <td align="center" width="50%">
+      <a href="art/screenshots/IMG_0048.PNG"><img src="art/screenshots/IMG_0048.PNG" width="260" alt="Settings"></a><br>
+      <strong>Settings</strong>
+    </td>
+  </tr>
+</table>
+<!-- chisto-gallery:end -->
+
 ## Install
 
 Add this repository in **Cydia** → **Sources** → **Edit** → **Add**:

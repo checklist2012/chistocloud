@@ -11,6 +11,33 @@
   Нативный iOS5+ клиент soundcloak — альтернативного интерфейса soundcloud на <a href="https://maid.zone">maid.zone</a>.
 </p>
 
+<!-- chisto-gallery:start -->
+## Скриншоты
+
+<table align="center">
+  <tr>
+    <td align="center" width="50%">
+      <a href="art/screenshots/IMG_0045.PNG"><img src="art/screenshots/IMG_0045.PNG" width="260" alt="Поиск"></a><br>
+      <strong>Поиск</strong>
+    </td>
+    <td align="center" width="50%">
+      <a href="art/screenshots/IMG_0046.PNG"><img src="art/screenshots/IMG_0046.PNG" width="260" alt="Действия с треком"></a><br>
+      <strong>Действия с треком</strong>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <a href="art/screenshots/IMG_0047.PNG"><img src="art/screenshots/IMG_0047.PNG" width="260" alt="Загрузки"></a><br>
+      <strong>Загрузки</strong>
+    </td>
+    <td align="center" width="50%">
+      <a href="art/screenshots/IMG_0048.PNG"><img src="art/screenshots/IMG_0048.PNG" width="260" alt="Настройки"></a><br>
+      <strong>Настройки</strong>
+    </td>
+  </tr>
+</table>
+<!-- chisto-gallery:end -->
+
 ## Установка
 
 Добавьте репозиторий в **Cydia** → **Sources** → **Edit** → **Add**:

@@ -13,13 +13,14 @@
 
 ## Install
 
+[![Add to Cydia](https://img.shields.io/badge/Cydia-Add%20Repository-795548?style=for-the-badge)](cydia://url/https://cydia.saurik.com/api/share#?source=https://checklist2012.github.io/cydia/)
+
 Add this repository in **Cydia** → **Sources** → **Edit** → **Add**:
 
 ```text
 https://checklist2012.github.io/cydia/
 ```
 
-Or [open the source directly in Cydia](cydia://url/https://checklist2012.github.io/cydia/), then find **chistocloud** and tap **Install**. The package includes armv7 and arm64.
 
 ## About
 
@@ -28,33 +29,6 @@ Or [open the source directly in Cydia](cydia://url/https://checklist2012.github.
 Music comes through Soundcloak. Playback, track and playlist search, queue, repeat and an offline library work in guest mode, without registration. The interface is available in Russian and English: switch the language in the app settings.
 
 Based on Overtone by [@sqmrakdev](https://github.com/sqmrak).
-
-## Screenshots
-
-<p align="center">
-  <img src="screenshots/01-search.png" width="220" alt="Search"><br>
-  <sub>Search: tracks, people and playlists</sub>
-</p>
-
-<p align="center">
-  <img src="screenshots/02-player.png" width="220" alt="Player"><br>
-  <sub>Player: progress, seeking, controls and queue</sub>
-</p>
-
-<p align="center">
-  <img src="screenshots/03-offline-saved.png" width="220" alt="Saved offline"><br>
-  <sub>Track saved to the offline library</sub>
-</p>
-
-<p align="center">
-  <img src="screenshots/04-downloads.png" width="220" alt="Downloads"><br>
-  <sub>Downloads in the Library</sub>
-</p>
-
-<p align="center">
-  <img src="screenshots/05-settings.png" width="220" alt="Settings"><br>
-  <sub>Settings: language, Soundcloak instance, last download result</sub>
-</p>
 
 ## Build from source
 

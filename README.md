@@ -8,7 +8,7 @@
 
 <p align="center">
   <strong>Только музыка, без лишнего визуального шума.</strong><br>
-  Нативный iOS5+ клиент soundcloak — альтернативного интерфейса soundcloud на <a href="https://maid.zone">maid.zone</a>.
+  Нативный iOS5+ клиент soundcloak — soundcloud фронт-енда на <a href="https://maid.zone">maid.zone</a>.
 </p>
 
 Основано на **Overtone** от [sqmrak](https://github.com/sqmrak).

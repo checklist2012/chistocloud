@@ -96,7 +96,7 @@ stamp = "build/stamps/entitlements-ipa-armv7"
 needs = ["signed-ipa-armv7"]
 
 [ipa.ipa-armv7]
-output = "build/ios/chistocloud-v1.16.2-armv7.ipa"
+output = "build/ios/chistocloud-v1.16.3-armv7.ipa"
 prefix = "Payload/chistocloud.app"
 needs = ["stage", "check-ipa-armv7", "entitlements-ipa-armv7"]
 [[ipa.ipa-armv7.file]]
@@ -137,7 +137,7 @@ stamp = "build/stamps/entitlements-deb-armv7"
 needs = ["signed-deb-armv7"]
 
 [deb.deb-armv7]
-output = "build/ios/chistocloud-v1.16.2-armv7.deb"
+output = "build/ios/chistocloud-v1.16.3-armv7.deb"
 control = "packaging/DEBIAN/control-armv7"
 scripts = { postinst = "packaging/DEBIAN/postinst", postrm = "packaging/DEBIAN/postrm" }
 prefix = "var/jb"
@@ -201,7 +201,7 @@ stamp = "build/stamps/entitlements-ipa-arm64"
 needs = ["signed-ipa-arm64"]
 
 [ipa.ipa-arm64]
-output = "build/ios/chistocloud-v1.16.2-arm64.ipa"
+output = "build/ios/chistocloud-v1.16.3-arm64.ipa"
 prefix = "Payload/chistocloud.app"
 needs = ["stage", "check-ipa-arm64", "entitlements-ipa-arm64"]
 [[ipa.ipa-arm64.file]]
@@ -242,7 +242,7 @@ stamp = "build/stamps/entitlements-deb-arm64"
 needs = ["signed-deb-arm64"]
 
 [deb.deb-arm64]
-output = "build/ios/chistocloud-v1.16.2-arm64.deb"
+output = "build/ios/chistocloud-v1.16.3-arm64.deb"
 control = "packaging/DEBIAN/control-arm64"
 scripts = { postinst = "packaging/DEBIAN/postinst", postrm = "packaging/DEBIAN/postrm" }
 prefix = "var/jb"

@@ -31,7 +31,7 @@ Based on **Overtone** by [sqmrak](https://github.com/sqmrak).
   </tr>
   <tr>
     <td align="center" width="50%">
-      <a href="art/screenshots/IMG_0047.PNG"><img src="art/screenshots/IMG_0047.PNG" width="260" alt="Downloads"></a><br>
+      <a href="art/screenshots/IMG_0053.PNG"><img src="art/screenshots/IMG_0053.PNG" width="260" alt="Downloads"></a><br>
       <strong>Downloads</strong>
     </td>
     <td align="center" width="50%">

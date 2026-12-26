@@ -139,7 +139,7 @@
         _statsLabel.text = !_track ? @"" : _playing ? OTL(@"Now Playing") :
             [NSString stringWithFormat:@"%@ · %@", OTFormatCount(_track.playbackCount), OTFormatDuration(_track.duration)];
     }
-    _playIcon.hidden = !_track || _playing;
+    _playIcon.hidden = !_track || _playing || _hidePlayCount;
     _bars.hidden = !_playing;
     if (!_playing || !self.window) {
         while (_bars.layer.sublayers.count) [[_bars.layer.sublayers lastObject] removeFromSuperlayer];
@@ -179,7 +179,7 @@
     _userLabel.frame = CGRectMake(textX, top + 19.0f, titleWidth, 17.0f);
     _bars.frame = CGRectMake(textX, top + 37.0f, 14, 13);
     _playIcon.frame = CGRectMake(textX - 2, top + 37.0f, 14, 14);
-    CGFloat indent = _playing ? 16 : 13;
+    CGFloat indent = _playing ? 16 : (_hidePlayCount ? 0 : 13);
     _statsLabel.frame = CGRectMake(textX + indent, top + 36.0f, MAX(0, titleWidth - indent), 15);
 }
 

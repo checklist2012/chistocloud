@@ -13,7 +13,9 @@
 
 ## About
 
-**chistocloud** is an Objective-C and C app for legacy Apple devices. Playback, track and playlist search, queue, repeat and an offline library work without registration.
+**chistocloud** is a native player for legacy iPhone and iPad, written in Objective-C and C. It targets **iOS 5, 6** (armv7 devices) and **iOS 7, 8, 9** (armv7 and arm64); the universal package includes both architectures.
+
+Music comes from Soundcloak — a SoundCloud front-end at [maid.zone](https://maid.zone). Playback, track and playlist search, queue, repeat and an offline library work in guest mode, without registration.
 
 The interface is available in Russian and English: switch the language in the app settings.
 

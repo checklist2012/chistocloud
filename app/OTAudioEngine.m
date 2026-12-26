@@ -20,9 +20,6 @@ static const NSUInteger OTInterruptionResumeFlag = 1;
 static const NSUInteger OTAudioSessionNotifyOthersOption = 1;
 static const NSUInteger OTAudioSessionRouteOldDeviceUnavailable = 2;
 static const NSUInteger OTAudioSessionRouteNoSuitableRoute = 7;
-static const NSUInteger OTAudioSessionRouteCategoryChange = 3;
-static const NSUInteger OTAudioSessionCategoryOptionAllowBluetooth = 2;
-static const NSUInteger OTAudioSessionPortOverrideNone = 0;
 
 /* older systems export session symbols from AVFoundation and have no AVFAudio */
 static void *OTAudioSessionFrameworkHandle = NULL;
@@ -146,77 +143,6 @@ static BOOL OTAudioEngineActivateSession(NSString **message) {
     return YES;
 }
 
-/* A screenshot (or another system sound) temporarily switches the audio
-   category away from Playback and can pull output off Bluetooth to the phone
-   speaker. Keep the last Bluetooth port and re-assert Playback + AllowBluetooth
-   so music continues on the Bluetooth device without stopping. */
-static BOOL OTAudioSessionHasBluetoothOutput(id session) {
-    id route;
-    NSArray *outputs;
-    NSDictionary *output;
-    NSString *type;
-    NSString *a2dp;
-    NSString *hfp;
-    NSString *le;
-    NSString *edr;
-
-    if (session == nil || ![session respondsToSelector:NSSelectorFromString(@"currentRoute")]) return NO;
-    route = [session performSelector:NSSelectorFromString(@"currentRoute")];
-    outputs = [route objectForKey:@"outputs"];
-    if (![outputs isKindOfClass:[NSArray class]]) return NO;
-    a2dp = OTAudioSessionValue("AVAudioSessionPortBluetoothA2DP");
-    hfp = OTAudioSessionValue("AVAudioSessionPortBluetoothHFP");
-    le = OTAudioSessionValue("AVAudioSessionPortBluetoothLE");
-    edr = OTAudioSessionValue("AVAudioSessionPortBluetoothEDR");
-    for (output in outputs) {
-        type = [output objectForKey:@"portType"];
-        if ([type isKindOfClass:[NSString class]] &&
-            ((a2dp && [type isEqualToString:a2dp]) ||
-             (hfp && [type isEqualToString:hfp]) ||
-             (le && [type isEqualToString:le]) ||
-             (edr && [type isEqualToString:edr]))) return YES;
-    }
-    return NO;
-}
-
-static void OTAudioSessionRestorePlaybackRoute(void) {
-    id session = OTAudioSessionSharedInstance();
-    NSError *error = nil;
-    NSUInteger options = OTAudioSessionCategoryOptionAllowBluetooth;
-
-    if (session == nil) return;
-    if ([session respondsToSelector:NSSelectorFromString(@"setCategory:withOptions:error:")]) {
-        NSMethodSignature *signature = [session methodSignatureForSelector:
-            NSSelectorFromString(@"setCategory:withOptions:error:")];
-        if (signature != nil && [signature numberOfArguments] == 5) {
-            NSInvocation *invocation = [NSInvocation invocationWithMethodSignature:signature];
-            id category = OTAudioSessionValue("AVAudioSessionCategoryPlayback");
-            [invocation setTarget:session];
-            [invocation setSelector:NSSelectorFromString(@"setCategory:withOptions:error:")];
-            [invocation setArgument:&category atIndex:2];
-            [invocation setArgument:&options atIndex:3];
-            [invocation setArgument:&error atIndex:4];
-            [invocation invoke];
-        }
-    } else {
-        OTAudioEngineActivateSession(NULL);
-    }
-    if ([session respondsToSelector:NSSelectorFromString(@"overrideOutputAudioPort:error:")]) {
-        NSMethodSignature *signature = [session methodSignatureForSelector:
-            NSSelectorFromString(@"overrideOutputAudioPort:error:")];
-        if (signature != nil && [signature numberOfArguments] == 4) {
-            NSInvocation *invocation = [NSInvocation invocationWithMethodSignature:signature];
-            NSUInteger override = OTAudioSessionPortOverrideNone;
-            [invocation setTarget:session];
-            [invocation setSelector:NSSelectorFromString(@"overrideOutputAudioPort:error:")];
-            [invocation setArgument:&override atIndex:2];
-            [invocation setArgument:&error atIndex:3];
-            [invocation invoke];
-        }
-    }
-    OTAudioEngineActivateSession(NULL);
-}
-
 static void OTAudioEngineDeactivateSession(void) {
     id session = OTAudioSessionSharedInstance();
     NSError *error = nil;
@@ -252,7 +178,6 @@ static void OTAudioEngineDeactivateSession(void) {
     BOOL _hasStarted;
     BOOL _starved;
     BOOL _resumeAfterInterruption;
-    BOOL _bluetoothOutputActive;
     BOOL _audioSessionActive;
     dispatch_queue_t _sessionQueue;
     NSUInteger _sessionGeneration;
@@ -661,22 +586,6 @@ static void OTAudioEngineOutputCallback(void *inUserData, AudioQueueRef inAQ,
     reasonValue = reasonKey != nil ? [[notification userInfo] objectForKey:reasonKey] : nil;
     if (![reasonValue isKindOfClass:[NSNumber class]]) return;
     reason = [(NSNumber *)reasonValue unsignedIntegerValue];
-    {
-        id session = OTAudioSessionSharedInstance();
-        BOOL bluetooth = OTAudioSessionHasBluetoothOutput(session);
-        if (bluetooth) _bluetoothOutputActive = YES;
-        /* A screenshot/shutter sound changes the session category and routes
-           audio to the phone. Restore Playback on Bluetooth and keep playing. */
-        if ((reason == OTAudioSessionRouteCategoryChange || _bluetoothOutputActive) &&
-            (_playRequested || _state == OTAudioEngineStatePlaying)) {
-            OTAudioSessionRestorePlaybackRoute();
-            if (_state == OTAudioEngineStatePaused && _playRequested) {
-                [self performSelector:@selector(resume) withObject:nil afterDelay:0.15];
-            }
-            if (!bluetooth && _bluetoothOutputActive) return;
-            if (reason == OTAudioSessionRouteCategoryChange) return;
-        }
-    }
     if (reason == OTAudioSessionRouteOldDeviceUnavailable ||
         reason == OTAudioSessionRouteNoSuitableRoute) {
         [self pause];

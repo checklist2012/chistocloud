@@ -13,7 +13,9 @@
 
 ## Установка
 
-[![Добавить в Cydia](https://img.shields.io/badge/Cydia-Add%20Repository-795548?style=for-the-badge)](cydia://url/https://cydia.saurik.com/api/share#?source=https://checklist2012.github.io/cydia/)
+<p align="center">
+  <a href="cydia://url/https://cydia.saurik.com/api/share#?source=https://checklist2012.github.io/cydia/"><img src="art/add-to-cydia.png" width="240" alt="Add to Cydia"></a>
+</p>
 
 Добавьте репозиторий в **Cydia** → **Sources** → **Edit** → **Add**:
 

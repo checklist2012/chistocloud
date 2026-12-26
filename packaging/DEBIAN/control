@@ -4,7 +4,7 @@ Version: 1.1.8
 Architecture: all
 Description: Soundcloak client for jailbroken iOS 5+ (armv7 + arm64)
 Maintainer: sqmrak
-Author: sqmrak
+Author: sqmrak, checklist2012
 Section: Multimedia
 Priority: optional
 License: GPL-3.0-only

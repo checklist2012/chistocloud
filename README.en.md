@@ -20,8 +20,7 @@ Add this repository in **Cydia** → **Sources** → **Edit** → **Add**:
 ```text
 https://checklist2012.github.io/cydia/
 ```
-
-Or [open the source directly in Cydia](cydia://url/https://checklist2012.github.io/cydia/), then find **chistocloud** and tap **Install**. The package includes armv7 and arm64.
+[Releases](https://github.com/checklist2012/chistocloud/releases) has .ipa 
 
 ## About
 
